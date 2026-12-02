@@ -22,7 +22,7 @@ Cloudflare (proxy, DNS)  ──HTTPS (Full strict)──▶  Caddy :443 on the d
 | Settings and secrets (API keys, password hash) | `/etc/qatrack/appsettings.Production.json` |
 | Service | `qatrack.service` (systemd), log: `sudo qatrack-admin logs` |
 | Web server / HTTPS | Caddy, `/etc/caddy/Caddyfile` |
-| Admin tool | `sudo qatrack-admin` (status, keys, set-password, import, backup) |
+| Admin tool | `sudo qatrack-admin` (status, keys, set-password, set-admin-password, import, backup) |
 
 ## 1. Cloudflare
 
@@ -121,6 +121,12 @@ Push to `main` (or run the workflow by hand: **Actions → CI/CD → Run workflo
 ssh -t root@<droplet-ip> sudo qatrack-admin set-password
 ```
 
+To use the board's **Settings** (the webhook, 1.29.0), also set the admin password. It must differ from the board password:
+
+```bash
+ssh -t root@<droplet-ip> sudo qatrack-admin set-admin-password
+```
+
 ## 5. Moving the board from IIS
 
 This carries over every card, comment, image, file and the history, plus the existing AI agent key, reporter key and board password, so agents and in-app reporters keep working once they point at the new address.
@@ -155,6 +161,7 @@ Keep the IIS site stopped (or remove it) afterwards, so nobody keeps writing to 
 | Application log | `sudo qatrack-admin logs 200` |
 | Show the API keys | `sudo qatrack-admin keys` |
 | Change the board password | `sudo qatrack-admin set-password` |
+| Set or change the admin password (Settings) | `sudo qatrack-admin set-admin-password` |
 | Replace a key | `sudo qatrack-admin set-key agent` / `set-key reporter` |
 | Back up now | `sudo qatrack-admin backup` |
 | Caddy log | `sudo tail -f /var/log/caddy/qatrack.log` |

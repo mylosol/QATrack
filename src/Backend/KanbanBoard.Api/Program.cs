@@ -11,7 +11,8 @@ using Microsoft.EntityFrameworkCore;
 // Operator command: print a board password hash and exit (no web host).
 if (args.Contains(HashPasswordTool.Switch))
 {
-    return HashPasswordTool.Run(Console.In, Console.Out, Console.Error);
+    return HashPasswordTool.Run(Console.In, Console.Out, Console.Error,
+        Environment.GetEnvironmentVariable(HashPasswordTool.DifferentFromVariable));
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -70,6 +71,23 @@ builder.Services.AddScoped<SearchService>();
 builder.Services.AddSingleton<ApiContract>();
 builder.Services.AddScoped<IssueReportService>();
 
+// Webhook (1.29.0): every change is a BoardEvent; a background sender POSTs
+// them, signed, to the receiver set on the Settings screen.
+builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection(WebhookOptions.SectionName));
+builder.Services.AddScoped<BoardEventService>();
+builder.Services.AddScoped<WebhookSettingsService>();
+builder.Services.AddSingleton<WebhookSender>();
+builder.Services.AddSingleton<WebhookDispatcher>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<WebhookDispatcher>());
+builder.Services.AddHttpClient(WebhookSender.HttpClientName, (sp, client) =>
+    {
+        var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<WebhookOptions>>().CurrentValue;
+        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 60));
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"QATrack-Webhook/{AppVersion.Current.Version}");
+    })
+    .ConfigurePrimaryHttpMessageHandler(sp =>
+        WebhookSender.CreateHandler(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<WebhookOptions>>()));
+
 // AI agent API settings (X-API-Key pre-shared secret, identity rules).
 builder.Services.Configure<AiAgentApiOptions>(builder.Configuration.GetSection(AiAgentApiOptions.SectionName));
 
@@ -126,6 +144,20 @@ builder.Services
         o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
         o.Events.OnValidatePrincipal = AccessSessionValidator.ValidateAsync;
+    })
+    // Settings screen (1.29.0): unlocked with the admin password, for a short while.
+    .AddCookie(AccessControlDefaults.AdminScheme, o =>
+    {
+        o.Cookie.Name = AccessControlDefaults.AdminCookieName;
+        o.Cookie.Path = AccessControlDefaults.AdminPathPrefix;
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Strict;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        o.ExpireTimeSpan = TimeSpan.FromMinutes(Math.Clamp(accessOptions.AdminSessionMinutes, 5, 24 * 60));
+        o.SlidingExpiration = true;
+        o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
+        o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+        o.Events.OnValidatePrincipal = AdminSessionValidator.ValidateAsync;
     });
 
 builder.Services.AddRateLimiter(o =>

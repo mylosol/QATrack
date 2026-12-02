@@ -5,6 +5,7 @@ import './styles/main.css';
 import { AccessGate } from './components/accessGate';
 import { App } from './components/app';
 import { byId } from './components/dom';
+import { SettingsDialog } from './components/settingsDialog';
 import { UpdateNotifier } from './components/updateNotifier';
 import { renderVersion } from './services/version';
 
@@ -25,6 +26,14 @@ gate = new AccessGate({
   onUnlocked: (firstTime) => (firstTime ? app.start() : void app.refresh()),
 });
 void gate.init();
+
+// Settings (1.29.0): the webhook, unlocked with the admin password.
+new SettingsDialog({
+  dialog: byId<HTMLDialogElement>('settings-dialog'),
+  api: app.api,
+  announcer: app.announcer,
+  opener: byId<HTMLButtonElement>('settings'),
+});
 
 // Mounted once, globally: tells a long-open tab that a newer build is deployed.
 new UpdateNotifier({ container: byId('update-notifier-root') }).start();

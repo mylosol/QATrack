@@ -3,6 +3,14 @@
 All notable changes to QATrack are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.29.0] - 2026-12-02
+
+### Added
+- **Webhook.** The board can tell an agent about every change as it happens: a card created, moved, edited or reordered, a comment added, edited or deleted, a file attached or removed. QATrack POSTs a small signed JSON message to one `https://` address: the event id and type, the time, the card's id, title and state, and who did it (a person, an agent key or an in-app report), so an agent can skip its own changes. Messages are signed with HMAC-SHA256 over the timestamp and body (`X-QATrack-Signature`, `X-QATrack-Timestamp`). A message that doesn't get a 2xx answer is tried again after 10 s, 30 s, 1 min, 5 min, then every 15 min, in order. See [docs/webhooks.md](docs/webhooks.md).
+- **Settings screen**, from the new **Settings** link in the top bar. Only the admin password unlocks it (for 30 minutes). It has the receiver's address and an on/off switch, a signing secret that QATrack makes and shows once (with **Copy**; **New secret…** replaces it), **Send test**, and the recent deliveries with each answer or error.
+- **Admin password**, set on the server with `sudo qatrack-admin set-admin-password`. It must differ from the board password; `sudo qatrack-admin keys` shows whether it is set.
+- API: `GET /api/v1/events?after=<id>` lists every change, oldest first, kept 30 days, so an agent can catch up on anything it missed while its receiver was off.
+
 ## [1.28.1] - 2026-11-18
 
 ### Changed

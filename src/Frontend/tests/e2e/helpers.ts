@@ -15,6 +15,9 @@ export const E2E_REPORTER_KEY = 'e2e-reporter-key-0123456789abcdef';
 /** Shared access password the E2E backend is protected with (see playwright.config.ts). */
 export const E2E_PASSWORD = 'e2e-shared-password';
 
+/** Admin password that unlocks Settings (1.29.0; see playwright.config.ts). */
+export const E2E_ADMIN_PASSWORD = 'e2e-admin-password';
+
 export const UI_HEADERS = { 'X-Requested-With': 'QATrack' };
 
 export function agentHeaders(identity = 'E2E-Agent-v1', apiKey = E2E_API_KEY): Record<string, string> {

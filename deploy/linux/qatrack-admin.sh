@@ -6,6 +6,8 @@
 #   qatrack-admin logs [lines]           recent application log
 #   qatrack-admin keys                   show the AI agent and reporter keys
 #   qatrack-admin set-password           set the board password (asks for it)
+#   qatrack-admin set-admin-password     set the admin password that unlocks Settings
+#                                        (the webhook); must differ from the board's
 #   qatrack-admin set-key agent|reporter set a key (asks for it; e.g. the old IIS key)
 #   qatrack-admin import-settings FILE   copy the keys and password hash from an
 #                                        IIS appsettings.Production.json
@@ -91,6 +93,11 @@ case "$cmd" in
     else
       echo "Board password: NOT set (anyone who can reach the site can use the board) - run: sudo qatrack-admin set-password"
     fi
+    if [[ -n "$(jq -r '.AccessControl.AdminPasswordHash // ""' "$SETTINGS")" ]]; then
+      echo "Admin password (Settings): set"
+    else
+      echo "Admin password (Settings): NOT set (Settings stay locked) - run: sudo qatrack-admin set-admin-password"
+    fi
     ;;
 
   set-password)
@@ -104,6 +111,21 @@ case "$cmd" in
     hash="$(printf '%s\n' "$pw" | dotnet "$APP_DLL" --hash-password)" || die "password rejected."
     set_setting '["AccessControl","SharedPasswordHash"]' "$hash"
     echo "Board password set. Everyone signed in is signed out and must use the new password."
+    ;;
+
+  set-admin-password)
+    need_root; need_settings
+    [[ -f "$APP_DLL" ]] || die "no release deployed yet; deploy first, then set the admin password."
+    pw="$(read_secret 'New admin password (unlocks Settings; not the board password): ')"
+    if [[ -t 0 ]]; then
+      again="$(read_secret 'Repeat it: ')"
+      [[ "$pw" == "$again" ]] || die "the passwords don't match."
+    fi
+    # The tool refuses the board's own password (passed in the environment, not on the command line).
+    board_hash="$(jq -r '.AccessControl.SharedPasswordHash // ""' "$SETTINGS")"
+    hash="$(printf '%s\n' "$pw" | QATRACK_DIFFERENT_FROM_HASH="$board_hash" dotnet "$APP_DLL" --hash-password)" || die "password rejected."
+    set_setting '["AccessControl","AdminPasswordHash"]' "$hash"
+    echo "Admin password set. On the board, open Settings and enter it to set up the webhook."
     ;;
 
   set-key)
