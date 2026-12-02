@@ -260,3 +260,46 @@ export interface ProblemDetails {
   status?: number;
   errors?: Record<string, string[]>;
 }
+
+/** Settings screen lock (1.29.0): GET api/ui/admin/status. */
+export interface AdminStatus {
+  /** An admin password is set on the server (sudo qatrack-admin set-admin-password). */
+  passwordSet: boolean;
+  /** This browser has unlocked Settings. */
+  unlocked: boolean;
+}
+
+/** One attempt to deliver an event to the webhook (1.29.0). */
+export interface WebhookDelivery {
+  id: number;
+  /** null for "Send test". */
+  eventId: number | null;
+  /** e.g. workitem.created, webhook.test, or "skipped". */
+  eventType: string;
+  workItemId: number | null;
+  attemptedAt: string;
+  attempt: number;
+  statusCode: number | null;
+  error: string | null;
+  durationMs: number;
+  succeeded: boolean;
+}
+
+/** The webhook as Settings shows it; the secret itself is never sent back. */
+export interface WebhookSettings {
+  url: string | null;
+  enabled: boolean;
+  secretSet: boolean;
+  secretCreatedAt: string | null;
+  updatedAt: string | null;
+  /** Events recorded but not sent yet. */
+  pending: number;
+  /** Newest first. */
+  deliveries: WebhookDelivery[];
+}
+
+/** A new signing secret: returned once, never again. */
+export interface WebhookSecret {
+  secret: string;
+  createdAt: string;
+}

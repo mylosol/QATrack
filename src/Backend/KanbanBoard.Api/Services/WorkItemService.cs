@@ -319,6 +319,7 @@ public sealed class WorkItemService
 
         var priority = Math.Clamp(item.Priority, highest, lowest);
         var snapshot = WorkItemSnapshot.From(item);
+        var oldRank = item.Rank;
         item.Rank = await RankAtAsync(item, state, priority, after, below, ct);
         item.State = state;
         item.Priority = priority;
@@ -327,6 +328,11 @@ public sealed class WorkItemService
         if (changes.Count > 0)
         {
             StampAndRecord(item, changes, comment: null, _clock.GetUtcNow().UtcDateTime);
+        }
+        else if (item.Rank != oldRank)
+        {
+            // Not history, but the work order changed: agents pick their next card by it.
+            AddEvent(item, BoardEventTypes.Reordered, _clock.GetUtcNow().UtcDateTime);
         }
 
         await _db.SaveChangesAsync(ct);
@@ -459,6 +465,7 @@ public sealed class WorkItemService
         item.LastModifiedBy = _actor.DisplayName;
         item.LastHumanCommentAt = now;
         item.LastHumanCommentBy = _actor.DisplayName;
+        AddEvent(item, BoardEventTypes.CommentEdited, now).HistoryId = entry.Id;
 
         await _db.SaveChangesAsync(ct);
         return WorkItemMapper.ToDto(entry);
@@ -514,6 +521,7 @@ public sealed class WorkItemService
         item.LastHumanCommentBy = lastHuman?.Author;
         item.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
         item.LastModifiedBy = _actor.DisplayName;
+        AddEvent(item, BoardEventTypes.CommentDeleted, item.UpdatedAt);
 
         await _db.SaveChangesAsync(ct);
         await AttachmentService.DeleteUnusedAsync(_db, pictures, ct);
@@ -766,7 +774,74 @@ public sealed class WorkItemService
             Comment = comment,
         };
         item.History.Add(entry);
+        RecordEvents(item, changes, entry, now);
         return entry;
+    }
+
+    /// <summary>
+    /// The board events (1.29.0) of one history entry: created, or moved /
+    /// updated / file added or removed, and comment.added when it has a comment.
+    /// They are saved with the change, in the same SaveChanges.
+    /// </summary>
+    private void RecordEvents(WorkItem item, IReadOnlyDictionary<string, FieldChange> changes, WorkItemHistory entry, DateTime now)
+    {
+        if (item.Id == 0)
+        {
+            AddEvent(item, BoardEventTypes.Created, now);
+        }
+        else
+        {
+            if (changes.TryGetValue(nameof(WorkItem.State), out var state))
+            {
+                AddEvent(item, BoardEventTypes.Moved, now).FromState =
+                    Enum.TryParse<WorkItemState>(state.Old, out var from) ? from : null;
+            }
+
+            var fields = changes.Keys.Where(k => k is not (nameof(WorkItem.State) or FileService.HistoryField)).ToList();
+            if (fields.Count > 0)
+            {
+                AddEvent(item, BoardEventTypes.Updated, now).Fields = string.Join(",", fields);
+            }
+
+            if (changes.TryGetValue(FileService.HistoryField, out var file))
+            {
+                var fileEvent = AddEvent(item, file.Old is null ? BoardEventTypes.FileAdded : BoardEventTypes.FileRemoved, now);
+                fileEvent.History = entry;
+                fileEvent.FileName = file.New ?? file.Old;
+            }
+        }
+
+        if (entry.Comment is not null)
+        {
+            AddEvent(item, BoardEventTypes.CommentAdded, now).History = entry;
+        }
+    }
+
+    /// <summary>Adds one board event about <paramref name="item"/> by the current actor (1.29.0).</summary>
+    private BoardEvent AddEvent(WorkItem item, string type, DateTime now)
+    {
+        var boardEvent = new BoardEvent
+        {
+            Type = type,
+            OccurredAt = now,
+            Title = item.Title,
+            State = item.State,
+            Actor = _actor.DisplayName,
+            IsAiAction = _actor.IsAi,
+            Via = _actor.Via,
+        };
+        // A new card gets its id in the same save.
+        if (item.Id == 0)
+        {
+            boardEvent.WorkItem = item;
+        }
+        else
+        {
+            boardEvent.WorkItemId = item.Id;
+        }
+
+        _db.BoardEvents.Add(boardEvent);
+        return boardEvent;
     }
 
     private static int ValidatePriority(int priority) =>

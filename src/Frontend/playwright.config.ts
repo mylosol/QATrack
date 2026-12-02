@@ -14,7 +14,7 @@ import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { E2E_API_KEY, E2E_PASSWORD, E2E_REPORTER_KEY } from './tests/e2e/helpers';
+import { E2E_ADMIN_PASSWORD, E2E_API_KEY, E2E_PASSWORD, E2E_REPORTER_KEY } from './tests/e2e/helpers';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.E2E_PORT ?? 5199);
@@ -40,11 +40,14 @@ const dbPath = path.join(process.env.QATRACK_E2E_DATA, 'kanban.db');
 // 'setup' project signs in through the real dialog once and saves the session
 // cookie to STORAGE_STATE, which every other test (and its `request` fixture)
 // reuses. Hash format matches SharedPasswordHasher / deploy-iis.ps1.
-if (!process.env.QATRACK_E2E_PASSWORD_HASH) {
+function hashPassword(password: string): string {
   const salt = randomBytes(16);
-  const hash = pbkdf2Sync(E2E_PASSWORD, salt, 10_000, 32, 'sha256');
-  process.env.QATRACK_E2E_PASSWORD_HASH = `pbkdf2-sha256$10000$${salt.toString('base64')}$${hash.toString('base64')}`;
+  const hash = pbkdf2Sync(password, salt, 10_000, 32, 'sha256');
+  return `pbkdf2-sha256$10000$${salt.toString('base64')}$${hash.toString('base64')}`;
 }
+process.env.QATRACK_E2E_PASSWORD_HASH ??= hashPassword(E2E_PASSWORD);
+// Settings (1.29.0) are unlocked with a second, admin password.
+process.env.QATRACK_E2E_ADMIN_HASH ??= hashPassword(E2E_ADMIN_PASSWORD);
 process.env.QATRACK_E2E_STATE ??= path.join(process.env.QATRACK_E2E_DATA, 'storage-state.json');
 
 const channel = process.env.PW_CHANNEL ?? 'msedge';
@@ -98,6 +101,12 @@ export default defineConfig({
       AccessControl__SharedPasswordHash: process.env.QATRACK_E2E_PASSWORD_HASH,
       AccessControl__LoginAttemptsPerMinute: '100',
       AccessControl__KeyDirectory: path.join(process.env.QATRACK_E2E_DATA, 'keys'),
+      AccessControl__AdminPasswordHash: process.env.QATRACK_E2E_ADMIN_HASH,
+      // The webhook test's receiver runs on this machine over plain http.
+      Webhooks__AllowPrivateNetworks: 'true',
+      Webhooks__AllowHttp: 'true',
+      Webhooks__IdlePollMilliseconds: '100',
+      Webhooks__RetryDelayScale: '0.01',
     },
   },
 });

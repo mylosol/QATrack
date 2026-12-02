@@ -24,6 +24,7 @@
       <div id="search" class="mr-auto min-w-0 flex-1 sm:max-w-md"></div>
       <nav aria-label="Utilities">
         <a class="text-sm font-medium text-header-fg underline" href="./api/docs/">API docs</a>
+        <button id="settings" type="button" class="ml-4 text-sm font-medium text-header-fg underline" data-testid="settings-button">Settings</button>
         <button id="sign-out" type="button" class="ml-4 text-sm font-medium text-header-fg underline" data-testid="sign-out" hidden>Sign out</button>
       </nav>
     </header>
@@ -57,6 +58,8 @@
     <div id="update-notifier-root" hidden></div>
 
     <dialog id="work-item-dialog"></dialog>
+    <!-- Settings (webhook), behind the admin password. -->
+    <dialog id="settings-dialog" data-testid="settings-dialog"></dialog>
     <!-- Shared-password sign-in; declared last so it stacks above the card dialog. -->
     <dialog id="access-dialog" data-testid="access-dialog"></dialog>
   </body>

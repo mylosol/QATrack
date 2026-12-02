@@ -34,6 +34,12 @@ public class KanbanDbContext : DbContext
 
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
+    public DbSet<BoardEvent> BoardEvents => Set<BoardEvent>();
+
+    public DbSet<WebhookSettings> WebhookSettings => Set<WebhookSettings>();
+
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+
     /// <summary>
     /// SQLite has no native DateTime type, so values come back with
     /// <see cref="DateTimeKind.Unspecified"/>. This converter re-stamps them as
@@ -233,6 +239,47 @@ public class KanbanDbContext : DbContext
             e.HasIndex(x => x.Sha256);
             e.Property(x => x.UploadedBy).IsRequired().HasMaxLength(WorkItemDefaults.ShortTextMaxLength);
             e.Property(x => x.CreatedAt).HasConversion(UtcConverter);
+        });
+
+        modelBuilder.Entity<BoardEvent>(e =>
+        {
+            e.ToTable("BoardEvent");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedOnAdd();
+            e.Property(x => x.Type).IsRequired().HasMaxLength(64);
+            e.Property(x => x.OccurredAt).HasConversion(UtcConverter);
+            e.Property(x => x.Title).IsRequired().HasMaxLength(WorkItemDefaults.TitleMaxLength);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(32).IsRequired();
+            e.Property(x => x.FromState).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Fields).HasMaxLength(1024);
+            e.Property(x => x.FileName).HasMaxLength(WorkItemDefaults.FileNameMaxLength);
+            e.Property(x => x.Actor).IsRequired().HasMaxLength(WorkItemDefaults.ShortTextMaxLength);
+            e.Property(x => x.Via).IsRequired().HasMaxLength(32);
+            e.HasIndex(x => x.OccurredAt);
+            e.HasOne(x => x.WorkItem).WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Restrict);
+            // A deleted comment leaves its events, without the link.
+            e.HasOne(x => x.History).WithMany().HasForeignKey(x => x.HistoryId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<WebhookSettings>(e =>
+        {
+            e.ToTable("WebhookSettings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Url).HasMaxLength(WebhookDefaults.UrlMaxLength);
+            e.Property(x => x.Secret).HasMaxLength(128);
+            e.Property(x => x.SecretCreatedAt).HasConversion(NullableUtcConverter);
+            e.Property(x => x.UpdatedAt).HasConversion(NullableUtcConverter);
+        });
+
+        modelBuilder.Entity<WebhookDelivery>(e =>
+        {
+            e.ToTable("WebhookDelivery");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedOnAdd();
+            e.Property(x => x.EventType).IsRequired().HasMaxLength(64);
+            e.Property(x => x.AttemptedAt).HasConversion(UtcConverter);
+            e.Property(x => x.Error).HasMaxLength(500);
         });
 
         modelBuilder.Entity<Swimlane>(e =>

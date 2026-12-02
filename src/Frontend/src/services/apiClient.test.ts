@@ -155,6 +155,40 @@ describe('ApiClient', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it('Settings: a locked Settings 401 does not open the board sign-in, a lost board sign-in does', async () => {
+    const onUnauthorized = vi.fn();
+    const locked = vi.fn().mockResolvedValue(jsonResponse({ title: 'Admin password required' }, 401));
+    const error = await new ApiClient({ fetchImpl: locked, onUnauthorized }).getWebhook().catch((e: unknown) => e);
+    expect((error as ApiError).status).toBe(401);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+
+    const signedOut = vi.fn().mockResolvedValue(jsonResponse({ title: 'Sign-in required' }, 401));
+    await new ApiClient({ fetchImpl: signedOut, onUnauthorized }).getWebhook().catch(() => undefined);
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+  });
+
+  it('Settings: uses the admin endpoints with the anti-forgery header', async () => {
+    const fetchImpl = vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+    const api = new ApiClient({ fetchImpl });
+
+    await api.unlockAdmin('pw');
+    await api.updateWebhook({ url: 'https://x.example.com/h', enabled: true });
+    await api.newWebhookSecret();
+    await api.sendWebhookTest();
+    await api.lockAdmin();
+
+    expect(fetchImpl.mock.calls.map((c) => [c[0], (c[1] as RequestInit).method])).toEqual([
+      ['api/ui/admin/unlock', 'POST'],
+      ['api/ui/admin/webhook', 'PUT'],
+      ['api/ui/admin/webhook/secret', 'POST'],
+      ['api/ui/admin/webhook/test', 'POST'],
+      ['api/ui/admin/lock', 'POST'],
+    ]);
+    const unlock = fetchImpl.mock.calls[0]![1] as RequestInit;
+    expect(unlock.body).toBe(JSON.stringify({ password: 'pw' }));
+    expect((unlock.headers as Record<string, string>)['X-Requested-With']).toBe('QATrack');
+  });
+
   it('uses the auth endpoints with the anti-forgery header', async () => {
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ required: true, authenticated: false }))

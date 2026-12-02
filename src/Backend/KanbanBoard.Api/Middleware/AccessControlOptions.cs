@@ -35,6 +35,20 @@ public sealed class AccessControlOptions
 
     /// <summary>True when a password has been configured (the board is locked).</summary>
     public bool IsRequired => !string.IsNullOrWhiteSpace(SharedPasswordHash);
+
+    /// <summary>
+    /// PBKDF2 hash of the admin password (1.29.0), same format as
+    /// <see cref="SharedPasswordHash"/>. It unlocks the Settings screen (the
+    /// webhook); without it, nobody can change settings. Set on the server with
+    /// <c>sudo qatrack-admin set-admin-password</c>.
+    /// </summary>
+    public string AdminPasswordHash { get; set; } = string.Empty;
+
+    /// <summary>How long the Settings screen stays unlocked after the last use.</summary>
+    public int AdminSessionMinutes { get; set; } = 30;
+
+    /// <summary>True when an admin password has been configured.</summary>
+    public bool IsAdminConfigured => !string.IsNullOrWhiteSpace(AdminPasswordHash);
 }
 
 /// <summary>Constants shared by the cookie scheme, controller and middleware.</summary>
@@ -44,4 +58,9 @@ public static class AccessControlDefaults
     public const string CookieName = "QATrack.Access";
     public const string PasswordVersionClaim = "qatrack:pwv";
     public const string LoginRateLimitPolicy = "login";
+
+    /// <summary>Second cookie (1.29.0): the Settings screen is unlocked with the admin password.</summary>
+    public const string AdminScheme = "QATrackAdmin";
+    public const string AdminCookieName = "QATrack.Admin";
+    public const string AdminPathPrefix = "/api/ui/admin";
 }

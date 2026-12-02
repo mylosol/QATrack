@@ -19,6 +19,19 @@ public static class ApiChangeLog
     {
         new ApiChangeDto
         {
+            Version = "1.29.0",
+            Date = "2026-12-02",
+            SchemaVersion = "ed43354e1535",
+            Breaking = false,
+            Summary = new[]
+            {
+                "New GET /api/v1/events?after=<id>: every change on the board, oldest first, with increasing ids. Types: workitem.created, workitem.moved (with 'from' and 'to' states), workitem.updated ('fields' lists what changed: Title, Description, Priority, Tags...), workitem.reordered, comment.added, comment.edited, comment.deleted, file.added, file.removed. Each event has the card's id, title and state at that moment, and 'actor' {name, isAgent, via}: skip events where isAgent is true and the name is yours.",
+                "The board can now POST each event to a webhook as it happens (set on its Settings screen). The body is the same JSON as one item of 'events'. Headers: X-QATrack-Event (type), X-QATrack-Delivery (event id), X-QATrack-Timestamp (Unix seconds) and X-QATrack-Signature: sha256=<hex HMAC-SHA256 of \"{timestamp}.{body}\" with the shared secret>. Answer 2xx quickly; anything else is retried (10 s, 30 s, 1 min, 5 min, then every 15 min), in order. A delivery can repeat: use the event id to ignore ones you've handled. Settings > Send test sends a 'webhook.test' event with id 0.",
+                "Catching up: after downtime, call GET /api/v1/events?after=<last id you handled> and repeat while 'hasMore' is true. Events are kept 30 days, and the webhook skips events more than 24 hours old; if 'after' is below 'oldestId', re-read the cards with GET /api/v1/workitems?updatedSince=... instead.",
+            },
+        },
+        new ApiChangeDto
+        {
             Version = "1.28.0",
             Date = "2026-11-18",
             SchemaVersion = "d89635d83379",

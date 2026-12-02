@@ -15,6 +15,9 @@ public interface IActorContext
 
     /// <summary>The validated X-Agent-Identity header for AI requests; otherwise null.</summary>
     string? AgentIdentity { get; }
+
+    /// <summary>Where the request came from (1.29.0): one of <see cref="KanbanBoard.Api.Models.BoardEventSources"/>.</summary>
+    string Via { get; }
 }
 
 /// <summary>
@@ -32,12 +35,15 @@ public sealed class ActorContext : IActorContext
 
     public string? AgentIdentity { get; private set; }
 
+    public string Via { get; private set; } = Models.BoardEventSources.Board;
+
     /// <summary>Marks the request as a human (browser) action.</summary>
     /// <param name="displayName">Optional self-reported name; sanitized, falls back to the default.</param>
     public void SetHuman(string? displayName)
     {
         IsAi = false;
         AgentIdentity = null;
+        Via = Models.BoardEventSources.Board;
         DisplayName = TextSanitizer.SingleLine(displayName, 64) ?? DefaultHumanName;
     }
 
@@ -54,6 +60,7 @@ public sealed class ActorContext : IActorContext
     {
         IsAi = false;
         AgentIdentity = null;
+        Via = Models.BoardEventSources.InAppReport;
         var name = TextSanitizer.SingleLine(reporter, 64);
         DisplayName = name is null ? DefaultReporterName : $"{name} (in-app report)";
     }
@@ -69,6 +76,7 @@ public sealed class ActorContext : IActorContext
 
         IsAi = true;
         AgentIdentity = agentIdentity;
+        Via = Models.BoardEventSources.AgentApi;
         DisplayName = agentIdentity;
     }
 }

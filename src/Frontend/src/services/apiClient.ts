@@ -10,6 +10,7 @@
  *   must be ISO-8859-1; the server decodes it.
  */
 import type {
+  AdminStatus,
   AttachmentInfo,
   Board,
   BoardFilter,
@@ -20,6 +21,9 @@ import type {
   WorkItem,
   WorkItemFile,
   WorkItemHistoryEntry,
+  WebhookDelivery,
+  WebhookSecret,
+  WebhookSettings,
 } from './types';
 import type { SearchResults } from './search';
 
@@ -34,6 +38,8 @@ export interface AuthStatus {
 export const REQUESTED_WITH_HEADER = 'X-Requested-With';
 export const REQUESTED_WITH_VALUE = 'QATrack';
 export const DISPLAY_NAME_HEADER = 'X-User-Display-Name';
+/** Title of the 401 sent when the board's own sign-in is missing (AccessControlMiddleware). */
+export const BOARD_SIGN_IN_REQUIRED = 'Sign-in required';
 
 /** Error thrown for non-2xx responses, carrying the parsed problem details. */
 export class ApiError extends Error {
@@ -199,6 +205,57 @@ export class ApiClient {
   /** Ends this browser's session. */
   async logout(): Promise<void> {
     await this.send<void>('POST', this.authBaseUrl + 'logout');
+  }
+
+  // ---- Settings (1.29.0): unlocked with the admin password ----
+
+  /** Whether an admin password is set on the server and this browser has unlocked Settings. */
+  getAdminStatus(): Promise<AdminStatus> {
+    return this.admin<AdminStatus>('GET', 'status');
+  }
+
+  /** Unlocks Settings (throws ApiError 401 for a wrong password, 403 when none is set). */
+  async unlockAdmin(password: string): Promise<void> {
+    await this.admin<void>('POST', 'unlock', { password });
+  }
+
+  /** Locks Settings again in this browser. */
+  async lockAdmin(): Promise<void> {
+    await this.admin<void>('POST', 'lock');
+  }
+
+  getWebhook(): Promise<WebhookSettings> {
+    return this.admin<WebhookSettings>('GET', 'webhook');
+  }
+
+  updateWebhook(body: { url: string | null; enabled: boolean }): Promise<WebhookSettings> {
+    return this.admin<WebhookSettings>('PUT', 'webhook', body);
+  }
+
+  /** Makes a new signing secret; the only time it is ever returned. */
+  newWebhookSecret(): Promise<WebhookSecret> {
+    return this.admin<WebhookSecret>('POST', 'webhook/secret');
+  }
+
+  /** Sends a webhook.test event now and returns how it went. */
+  sendWebhookTest(): Promise<WebhookDelivery> {
+    return this.admin<WebhookDelivery>('POST', 'webhook/test');
+  }
+
+  /**
+   * Settings requests. A 401 there usually means "Settings locked" (the
+   * caller asks for the admin password), so only a lost BOARD sign-in
+   * ("Sign-in required") opens the board's sign-in dialog.
+   */
+  private async admin<T>(method: string, path: string, body?: unknown): Promise<T> {
+    try {
+      return await this.send<T>(method, `${this.baseUrl}admin/${path}`, body);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && err.problem.title === BOARD_SIGN_IN_REQUIRED) {
+        this.onUnauthorized();
+      }
+      throw err;
+    }
   }
 
   private request<T>(method: string, path: string, body?: unknown): Promise<T> {

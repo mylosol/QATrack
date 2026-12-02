@@ -214,6 +214,12 @@ If your agent tooling only shows the model response bodies (not headers), add on
 
 **For developers:** any change to the `/api/v1` surface, including XML doc comments, changes the fingerprint. The test `ApiChangeLog_NewestEntry_MatchesTheLiveContract` then fails with the new value. Add an entry to `Services/ApiChangeLog.cs` describing the change for agents, with that value.
 
+### Webhook: telling an agent about changes (1.29.0)
+
+The board can POST every change (card created, moved, edited, reordered, commented on, files) to one `https://` address as it happens, signed with HMAC-SHA256, so an agent doesn't have to poll. Each message says who made the change and whether it was a person or an agent key, so an agent can skip its own changes. Missed messages (receiver off) can be read back with `GET /api/v1/events?after=<id>`, kept 30 days.
+
+It's set up on the board's **Settings** screen, which only the **admin password** unlocks. Set that once on the server with `sudo qatrack-admin set-admin-password` (it must differ from the board password). Settings has the address, a signing secret that QATrack makes and shows once, **Send test**, and a log of recent deliveries. Headers, signature checks (Node and Python), event types, retries and catching up are in [docs/webhooks.md](docs/webhooks.md).
+
 ## In-app issue reporting (programs under test)
 
 Programs under test can offer a **"Report an issue"** feature that files straight onto the board with a separate, limited **reporter key** (`X-Reporter-Key`):
@@ -286,4 +292,5 @@ IIS cannot swap a single site with zero downtime. A redeploy shows the "being up
 - Strict Content-Security-Policy (no inline script or style) on the SPA; X-Frame-Options DENY, nosniff, and no-referrer.
 - All UI rendering is text-only DOM building. Markdown goes through DOMPurify before it touches the DOM.
 - API key comparison is constant-time. Keys are never logged. With no key configured, `/api/v1` answers 503 (fails closed).
+- Settings (the webhook) need the board sign-in **and** the separate admin password, whose cookie lasts 30 minutes and is scoped to `/api/ui/admin`. The webhook secret is shown once and never returned again. Webhooks only go to public `https://` addresses: the address is checked when saved, every connection is checked again after DNS (so a name can't point at the server's own network), and redirects aren't followed.
 - Input is sanitized server-side (control characters are stripped and lengths enforced), and request bodies are capped at 4 MB.

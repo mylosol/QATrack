@@ -77,4 +77,18 @@ public sealed class LinuxHostingTests
         Assert.Contains("at least", error.ToString());
         Assert.Equal(2, HashPasswordTool.Run(new StringReader(string.Empty), new StringWriter(), new StringWriter()));
     }
+
+    [Fact]
+    public void HashPasswordTool_RefusesAnAdminPassword_ThatIsTheBoardPassword()
+    {
+        var board = SharedPasswordHasher.Hash("correct horse battery", iterations: 10_000);
+        var error = new StringWriter();
+
+        Assert.Equal(3, HashPasswordTool.Run(new StringReader("correct horse battery\n"), new StringWriter(), error, board));
+        Assert.Contains("different password", error.ToString());
+
+        var output = new StringWriter();
+        Assert.Equal(0, HashPasswordTool.Run(new StringReader("another long password\n"), output, new StringWriter(), board));
+        Assert.True(SharedPasswordHasher.Verify("another long password", output.ToString().Trim()));
+    }
 }
