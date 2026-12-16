@@ -95,7 +95,7 @@ public sealed class FileService
 
     private async Task<WorkItemFileDto> LinkAsync(int workItemId, Guid attachmentId, string fileName, string contentType, long length, CancellationToken ct)
     {
-        var item = await _db.WorkItems.FirstOrDefaultAsync(w => w.Id == workItemId, ct)
+        var item = await _db.WorkItems.Include(w => w.Product).FirstOrDefaultAsync(w => w.Id == workItemId, ct)
                    ?? throw new WorkItemNotFoundException(workItemId);
         var now = _clock.GetUtcNow().UtcDateTime;
         var file = new WorkItemFile
@@ -136,7 +136,7 @@ public sealed class FileService
     /// <exception cref="FileNotFoundOnItemException">Unknown, on another card, or already removed.</exception>
     public async Task RemoveAsync(int workItemId, int fileId, CancellationToken ct = default)
     {
-        var file = await _db.WorkItemFiles.Include(f => f.WorkItem)
+        var file = await _db.WorkItemFiles.Include(f => f.WorkItem).ThenInclude(w => w!.Product)
                        .FirstOrDefaultAsync(f => f.Id == fileId && f.WorkItemId == workItemId && f.RemovedAt == null, ct)
                    ?? throw new FileNotFoundOnItemException(workItemId, fileId);
         var now = _clock.GetUtcNow().UtcDateTime;

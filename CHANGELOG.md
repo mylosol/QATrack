@@ -3,6 +3,19 @@
 All notable changes to QATrack are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.30.0] - 2026-12-16
+
+### Added
+- **Two product boards: ProveOut/CallOut and ReadOut.** Every card belongs to one product, and the board shows one product at a time. A bar under the header says which board you are on, in that product's colour (teal for ProveOut/CallOut, amber for ReadOut), and switches between them. The browser tab reads "QATrack · ReadOut", the board remembers the last product you looked at, and a link can name one: `/?product=readout`.
+- **New cards go to the product you are looking at.** The card dialog has a **Product** field (the product also shows in its colour next to the title). Changing it moves the card to the other board; the bar then says where it went, with a **Go to ReadOut** button.
+- **Nothing on the other board is missed.** The other product's tab shows how many of its cards have an AI reply nobody has read. Going to a case number from the other product opens it and switches to that board, and says so.
+- Search, the filters, the column counts and the **unread** / **waiting for AI** buttons all count the product shown. Columns, WIP limits and tags are shared.
+- A **ReadOut** program, so in-app reports from ReadOut land on the ReadOut board.
+- API: every work item has `product`. `GET /api/v1/products` lists the products and their programs. `GET /api/v1/workitems`, `/api/v1/board` and `/api/v1/events` take `?product=` (a product name or one of its programs, e.g. `ReadOut` or `ProveOut`); an unknown product is a 400 naming the valid ones. `product` on create picks the product (default ProveOut/CallOut), and `product` on PATCH moves a card. Webhook and event bodies include `workItem.product`. Agents are told in `GET /api/v1/meta` to work only on their own product.
+
+### Changed
+- Every existing card, event and program is ProveOut/CallOut. The database change only adds columns and a table; nothing is rebuilt or removed.
+
 ## [1.29.0] - 2026-12-02
 
 ### Added

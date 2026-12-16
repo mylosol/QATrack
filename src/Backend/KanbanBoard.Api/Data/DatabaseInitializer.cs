@@ -109,6 +109,7 @@ public sealed class DatabaseInitializer
             new WorkItem { Title = "Flaky smoke test: checkout timeout", Type = WorkItemType.Bug, State = WorkItemState.Resolved, Priority = 2, Severity = "2 - High" },
             new WorkItem { Title = "QA tooling modernization", Type = WorkItemType.Epic, State = WorkItemState.New, Priority = 3 },
             new WorkItem { Title = "Upgrade test runner to latest", Type = WorkItemType.Task, State = WorkItemState.Closed, Priority = 4, Severity = "4 - Low" },
+            new WorkItem { Title = "Meter reading import skips the last row", Type = WorkItemType.Bug, State = WorkItemState.New, Priority = 2, Severity = "2 - High" },
         };
 
         // 1.4.0: show programs and tags on the demo board.
@@ -121,6 +122,16 @@ public sealed class DatabaseInitializer
         samples[1].Program = programs.GetValueOrDefault("CallOut");
         samples[3].Program = programs.GetValueOrDefault("ProveOut");
         samples[3].Tags.AddRange(new[] { NewTag("flaky"), regression });
+
+        // 1.30.0: the last sample is a ReadOut card, the rest ProveOut/CallOut.
+        var products = await _db.Products.ToDictionaryAsync(p => p.Id, ct);
+        foreach (var item in samples)
+        {
+            item.Product = products.GetValueOrDefault(ProductDefaults.DefaultProductId);
+        }
+
+        samples[^1].Product = products.GetValueOrDefault(ProductDefaults.ReadOutProductId);
+        samples[^1].Program = programs.GetValueOrDefault("ReadOut");
 
         foreach (var item in samples)
         {

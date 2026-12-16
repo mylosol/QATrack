@@ -47,10 +47,11 @@ public sealed class ProgramTagAttachmentServiceTests : IAsyncLifetime, IDisposab
     // ---- programs --------------------------------------------------------
 
     [Fact]
-    public async Task FreshDatabase_HasTheTwoInitialPrograms_InOrder()
+    public async Task FreshDatabase_HasTheInitialPrograms_InOrder_EachInItsProduct()
     {
         var programs = await Programs().ListAsync();
-        Assert.Equal(new[] { "ProveOut", "CallOut" }, programs.Select(p => p.Name));
+        Assert.Equal(new[] { "ProveOut", "CallOut", "ReadOut" }, programs.Select(p => p.Name));
+        Assert.Equal(new[] { "ProveOut/CallOut", "ProveOut/CallOut", "ReadOut" }, programs.Select(p => p.Product));
     }
 
     [Fact]
@@ -59,13 +60,14 @@ public sealed class ProgramTagAttachmentServiceTests : IAsyncLifetime, IDisposab
         var (added, created) = await Programs().CreateAsync(new CreateProgramRequest { Name = "  FieldTest  " });
         Assert.True(created);
         Assert.Equal("FieldTest", added.Name);
-        Assert.Equal(2, added.SortOrder);
+        Assert.Equal(3, added.SortOrder);
+        Assert.Equal("ProveOut/CallOut", added.Product);
 
         var (again, createdAgain) = await Programs().CreateAsync(new CreateProgramRequest { Name = "fieldtest" });
         Assert.False(createdAgain);
         Assert.Equal(added.Id, again.Id);
         Assert.Equal("FieldTest", again.Name);
-        Assert.Equal(3, (await Programs().ListAsync()).Count);
+        Assert.Equal(4, (await Programs().ListAsync()).Count);
     }
 
     [Fact]
@@ -238,7 +240,7 @@ public sealed class ProgramTagAttachmentServiceTests : IAsyncLifetime, IDisposab
 
         var board = await new BoardService(_temp.CreateContext()).GetBoardAsync(new WorkItemQuery());
 
-        Assert.Equal(new[] { "ProveOut", "CallOut" }, board.Metadata.Programs);
+        Assert.Equal(new[] { "ProveOut", "CallOut", "ReadOut" }, board.Metadata.Programs);
         Assert.Equal(new[] { "Alpha", "zeta" }, board.Metadata.Tags);
         var card = Assert.Single(board.Columns[0].Items);
         Assert.Equal("CallOut", card.Program);

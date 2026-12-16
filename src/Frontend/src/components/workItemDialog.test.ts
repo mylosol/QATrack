@@ -37,6 +37,14 @@ describe('diffForUpdate', () => {
     expect(diffForUpdate(tagged, { ...form, tags: [] })).toEqual({ tags: [] });
   });
 
+  it('moves the card to another product only when it changed (1.30.0)', () => {
+    const inProduct = { ...item, product: 'ProveOut/CallOut' };
+    expect(diffForUpdate(inProduct, { ...form, product: 'ProveOut/CallOut' })).toEqual({});
+    expect(diffForUpdate(inProduct, { ...form, product: 'ReadOut' })).toEqual({ product: 'ReadOut' });
+    // A card from an older server has no product: nothing to move.
+    expect(diffForUpdate(item, { ...form, product: 'ReadOut' })).toEqual({});
+  });
+
   it('sends an empty string to clear the description', () => {
     expect(diffForUpdate(item, { ...form, description: '' })).toEqual({ description: '' });
   });

@@ -27,6 +27,9 @@ public class BoardEvent
     /// <summary>The card's state after the change.</summary>
     public WorkItemState State { get; set; }
 
+    /// <summary>The card's product after the change (1.30.0), e.g. "ReadOut".</summary>
+    public string? Product { get; set; }
+
     /// <summary>The state before, for <see cref="BoardEventTypes.Moved"/>.</summary>
     public WorkItemState? FromState { get; set; }
 

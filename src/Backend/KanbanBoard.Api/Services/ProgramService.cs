@@ -20,12 +20,22 @@ public sealed class ProgramService
         _actor = actor;
     }
 
-    /// <summary>All programs in display order.</summary>
-    public async Task<IReadOnlyList<ProgramDto>> ListAsync(CancellationToken ct = default) =>
-        await _db.Programs.AsNoTracking()
-            .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
-            .Select(p => new ProgramDto(p.Id, p.Name, p.SortOrder))
-            .ToListAsync(ct);
+    /// <summary>All programs in display order, each with its product (1.30.0).</summary>
+    public async Task<IReadOnlyList<ProgramDto>> ListAsync(CancellationToken ct = default)
+    {
+        var products = await ProductNamesAsync(ct);
+        return (await _db.Programs.AsNoTracking()
+                .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
+                .ToListAsync(ct))
+            .Select(p => ToDto(p, products))
+            .ToList();
+    }
+
+    private Task<Dictionary<int, string>> ProductNamesAsync(CancellationToken ct) =>
+        _db.Products.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+
+    private static ProgramDto ToDto(WorkProgram p, IReadOnlyDictionary<int, string> products) =>
+        new(p.Id, p.Name, p.SortOrder, products.GetValueOrDefault(p.ProductId, string.Empty));
 
     /// <summary>
     /// Adds a program at the end of the list. Idempotent: when a program with
@@ -41,9 +51,12 @@ public sealed class ProgramService
         var existing = await _db.Programs.AsNoTracking().FirstOrDefaultAsync(p => p.NormalizedName == normalized, ct);
         if (existing is not null)
         {
-            return (new ProgramDto(existing.Id, existing.Name, existing.SortOrder), false);
+            return (ToDto(existing, await ProductNamesAsync(ct)), false);
         }
 
+        // 1.30.0: part of the product asked for, ProveOut/CallOut by default.
+        var product = await ProductService.ResolveAsync(_db, request.Product, nameof(request.Product), ct)
+                      ?? await ProductService.DefaultAsync(_db, ct);
         var nextOrder = (await _db.Programs.MaxAsync(p => (int?)p.SortOrder, ct) ?? -1) + 1;
         var program = new WorkProgram
         {
@@ -51,11 +64,12 @@ public sealed class ProgramService
             NormalizedName = normalized,
             SortOrder = nextOrder,
             CreatedAt = _clock.GetUtcNow().UtcDateTime,
+            ProductId = product.Id,
         };
         _db.Programs.Add(program);
         await _db.SaveChangesAsync(ct);
 
         _logger.LogInformation("Program '{Program}' added by {Actor}.", name, _actor.DisplayName);
-        return (new ProgramDto(program.Id, program.Name, program.SortOrder), true);
+        return (new ProgramDto(program.Id, program.Name, program.SortOrder, product.Name), true);
     }
 }

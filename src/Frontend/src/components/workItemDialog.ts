@@ -29,6 +29,7 @@ import type { Announcer } from './announcer';
 import { createAiBadge, inAppReporter } from './card';
 import { clear, formatDate, h } from './dom';
 import { FileList } from './fileList';
+import { accentOf } from './productSwitcher';
 import { setMarkdown } from './markdown';
 import { RichTextEditor } from './richTextEditor';
 import { setHighlights } from './searchHighlight';
@@ -49,6 +50,12 @@ export interface WorkItemDialogHandlers {
   displayName?(): string | null;
   /** A card was opened (its id) or the dialog closed (null), e.g. to keep a link in the address bar. */
   onOpenChange?(id: number | null): void;
+  /** The product whose board is shown: new cards go there (1.30.0). */
+  product?(): string | null;
+  /** Every product, in order (1.30.0). With two or more, the dialog has a Product field. */
+  products?(): string[];
+  /** An existing card was loaded and shown, e.g. to show its product's board (1.30.0). */
+  onOpened?(item: WorkItem): void;
 }
 
 /** A plain email address (the reporter's name may be one). */
@@ -79,6 +86,8 @@ interface CommentEdit {
 }
 
 interface FormControls {
+  /** The card's product (1.30.0); null when there is only one product to choose. */
+  product: HTMLSelectElement | null;
   title: HTMLInputElement;
   type: HTMLSelectElement;
   state: HTMLSelectElement;
@@ -102,7 +111,7 @@ interface FormControls {
  */
 export type WorkItemForm = Pick<
   WorkItem,
-  'title' | 'description' | 'type' | 'state' | 'priority' | 'severity' | 'programVersion' | 'fixedInVersion' | 'testResult' | 'testedInVersion' | 'tags'
+  'title' | 'description' | 'type' | 'state' | 'priority' | 'severity' | 'programVersion' | 'fixedInVersion' | 'testResult' | 'testedInVersion' | 'tags' | 'product'
 >;
 
 /**
@@ -111,6 +120,8 @@ export type WorkItemForm = Pick<
  */
 export function diffForUpdate(item: WorkItem, form: WorkItemForm): UpdateWorkItemRequest {
   const patch: UpdateWorkItemRequest = {};
+  // Moving a card to another product (1.30.0). Only for cards that have one.
+  if (form.product && item.product && form.product !== item.product) patch.product = form.product;
   if (form.title.trim() !== item.title) patch.title = form.title.trim();
   if ((form.description ?? '') !== (item.description ?? '')) patch.description = form.description ?? '';
   if (form.type !== item.type) patch.type = form.type;
@@ -290,6 +301,7 @@ export class WorkItemDialog {
       this.readSnapshot = this.handlers.readState?.readAt(id) ?? null;
       this.render(item);
       this.show();
+      this.handlers.onOpened?.(item);
       this.highlightSearch();
       if (options.historyId !== undefined) {
         this.dialog.querySelector(`[data-history-id="${options.historyId}"]`)?.scrollIntoView?.({ block: 'center' });
@@ -362,7 +374,15 @@ export class WorkItemDialog {
 
     this.errorRegion = h('div', { role: 'alert', class: 'notice notice-error', hidden: true, 'data-testid': 'dialog-error' });
 
+    // 1.30.0: the card's product. A new card starts on the product whose board is shown.
+    const productNames = [...(this.handlers.products?.() ?? [])];
+    const product = item?.product ?? this.handlers.product?.() ?? productNames[0] ?? null;
+    if (product && productNames.length > 0 && !productNames.includes(product)) productNames.push(product);
+
     const controls: FormControls = {
+      product: productNames.length > 1 && product
+        ? this.select('product', productNames.map((n) => [n, n]), product)
+        : null,
       title: h('input', {
         class: 'field', name: 'title', required: true, maxlength: 255, value: item?.title ?? '',
         'data-testid': 'dialog-title-input', autocomplete: 'off',
@@ -464,13 +484,35 @@ export class WorkItemDialog {
       ? 'New work item'
       : `${TYPE_LABELS[item.type as WorkItemType] ?? item.type} ${item.id}: ${item.title}`;
 
+    // The product in its colour next to the heading, following the Product field (1.30.0).
+    const productChip = product
+      ? h('span', { class: 'product-chip shrink-0', 'data-testid': 'dialog-product-chip' })
+      : null;
+    const syncProductChip = (): void => {
+      if (!productChip) return;
+      const shown = controls.product?.value ?? product;
+      productChip.textContent = shown;
+      productChip.dataset.accent = accentOf(productNames, shown);
+    };
+    controls.product?.addEventListener('change', syncProductChip);
+    syncProductChip();
+    controls.product?.setAttribute('aria-describedby', 'product-help');
+    const productField = controls.product
+      ? h('label', { class: 'field-label sm:max-w-xs', 'data-testid': 'dialog-product-field' },
+          'Product', controls.product,
+          h('span', { id: 'product-help', class: 'text-xs font-normal text-muted' },
+            isNew ? 'The board the new card goes on.' : 'Changing it moves the card to that product’s board.'))
+      : null;
+
     const form = h(
       'form',
       { class: 'flex max-h-[85vh] flex-col', novalidate: true },
       h(
         'div',
         { class: 'flex items-start justify-between gap-3 border-b border-line/40 px-5 py-3' },
-        h('h2', { id: 'dialog-title', class: 'text-lg font-semibold' }, heading),
+        h('div', { class: 'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1' },
+          h('h2', { id: 'dialog-title', class: 'text-lg font-semibold' }, heading),
+          productChip),
         h('button', { type: 'button', class: 'btn', 'data-close': 'true', 'aria-label': 'Close dialog' }, '✕'),
       ),
       h(
@@ -482,6 +524,7 @@ export class WorkItemDialog {
           ? h('p', { class: 'flex items-center gap-2 text-sm text-muted' }, createAiBadge(item, 'dialog'),
               `Last AI agent: ${item.aiAgentIdentity ?? 'unknown'}`)
           : null,
+        productField,
         h('label', { class: 'field-label' }, 'Title (required)', controls.title),
         h(
           'div',
@@ -890,6 +933,7 @@ export class WorkItemDialog {
   private readForm(): WorkItemForm {
     const c = this.controls!;
     return {
+      product: c.product?.value ?? this.item?.product ?? this.handlers.product?.() ?? undefined,
       title: c.title.value,
       // Only send the description when the user actually edited it, so
       // opening and saving a card never rewrites agent-authored markdown.
@@ -959,6 +1003,7 @@ export class WorkItemDialog {
     try {
       if (this.item === null) {
         const created = await this.api.createWorkItem({
+          product: final.product || undefined,
           title: final.title.trim(),
           type: final.type,
           state: final.state,

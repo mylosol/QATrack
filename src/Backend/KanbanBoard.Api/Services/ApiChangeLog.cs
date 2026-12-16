@@ -19,6 +19,20 @@ public static class ApiChangeLog
     {
         new ApiChangeDto
         {
+            Version = "1.30.0",
+            Date = "2026-12-16",
+            SchemaVersion = "39e7c6a08ff9",
+            Breaking = false,
+            Summary = new[]
+            {
+                "The board is split into products: ProveOut/CallOut and ReadOut (new GET /api/v1/products). Every work item now has 'product', and people see one product's board at a time. Every item from before this release is ProveOut/CallOut. Work only on your own product's items.",
+                "New 'product' filter on GET /api/v1/workitems, GET /api/v1/board and GET /api/v1/events, e.g. ?product=ReadOut (case-insensitive; a program name such as ProveOut means its product). Pass it on every call. 'rank' is now counted per product, and with 'product' the board's column counts and discussion counts are that product's.",
+                "Send 'product' when you create a work item. Without it the item goes to ProveOut/CallOut (or to the product of 'program', when you send one). PATCH 'product' moves an item to another product; leave that to people unless one asks you to.",
+                "Events and webhook bodies carry the card's product in workItem.product: ignore events for other products. Moving a card to another product is a workitem.updated event with \"Product\" in 'fields', under its new product. Each program now belongs to a product (GET /api/v1/programs shows it); the new ReadOut program is part of ReadOut.",
+            },
+        },
+        new ApiChangeDto
+        {
             Version = "1.29.0",
             Date = "2026-12-02",
             SchemaVersion = "ed43354e1535",

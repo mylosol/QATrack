@@ -30,6 +30,8 @@ public class KanbanDbContext : DbContext
 
     public DbSet<WorkProgram> Programs => Set<WorkProgram>();
 
+    public DbSet<Product> Products => Set<Product>();
+
     public DbSet<Tag> Tags => Set<Tag>();
 
     public DbSet<Attachment> Attachments => Set<Attachment>();
@@ -185,6 +187,8 @@ public class KanbanDbContext : DbContext
             e.Property(x => x.NormalizedName).IsRequired().HasMaxLength(WorkItemDefaults.ProgramNameMaxLength);
             e.HasIndex(x => x.NormalizedName).IsUnique();
             e.Property(x => x.CreatedAt).HasConversion(UtcConverter);
+            // 1.30.0: programs before then are ProveOut/CallOut; the ReadOut program is added by the migration.
+            e.Property(x => x.ProductId).IsRequired().HasDefaultValue(ProductDefaults.DefaultProductId);
             var seeded = new DateTime(2026, 9, 29, 0, 0, 0, DateTimeKind.Utc);
             e.HasData(WorkItemDefaults.InitialPrograms.Select((name, i) => new WorkProgram
             {
@@ -205,6 +209,16 @@ public class KanbanDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.ProgramId);
 
+            // 1.30.0: every card belongs to a product; existing cards get ProveOut/CallOut from the default.
+            // The migration adds the column without a database foreign key: SQLite can only add one by
+            // rebuilding the whole WorkItem table. The app always sets a product that exists.
+            e.Property(x => x.ProductId).IsRequired().HasDefaultValue(ProductDefaults.DefaultProductId);
+            e.HasOne(x => x.Product)
+                .WithMany()
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.ProductId);
+
             e.HasMany(x => x.Tags)
                 .WithMany(t => t.WorkItems)
                 .UsingEntity<Dictionary<string, object>>(
@@ -217,6 +231,26 @@ public class KanbanDbContext : DbContext
                         j.HasKey("WorkItemId", "TagId");
                         j.HasIndex("TagId");
                     });
+        });
+
+        // ---- 1.30.0: products (additive, backward compatible) ----
+        modelBuilder.Entity<Product>(e =>
+        {
+            e.ToTable("Product");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(ProductDefaults.NameMaxLength);
+            e.Property(x => x.NormalizedName).IsRequired().HasMaxLength(ProductDefaults.NameMaxLength);
+            e.HasIndex(x => x.NormalizedName).IsUnique();
+            e.Property(x => x.CreatedAt).HasConversion(UtcConverter);
+            var seeded = new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc);
+            e.HasData(ProductDefaults.Initial.Select((name, i) => new Product
+            {
+                Id = i + 1,
+                Name = name,
+                NormalizedName = name.ToUpperInvariant(),
+                SortOrder = i,
+                CreatedAt = seeded,
+            }));
         });
 
         modelBuilder.Entity<Tag>(e =>
@@ -251,6 +285,7 @@ public class KanbanDbContext : DbContext
             e.Property(x => x.Title).IsRequired().HasMaxLength(WorkItemDefaults.TitleMaxLength);
             e.Property(x => x.State).HasConversion<string>().HasMaxLength(32).IsRequired();
             e.Property(x => x.FromState).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Product).HasMaxLength(ProductDefaults.NameMaxLength);
             e.Property(x => x.Fields).HasMaxLength(1024);
             e.Property(x => x.FileName).HasMaxLength(WorkItemDefaults.FileNameMaxLength);
             e.Property(x => x.Actor).IsRequired().HasMaxLength(WorkItemDefaults.ShortTextMaxLength);

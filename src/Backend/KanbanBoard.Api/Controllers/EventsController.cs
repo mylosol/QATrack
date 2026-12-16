@@ -25,9 +25,10 @@ public sealed class EventsController : ControllerBase
     /// the last event you handled as <c>after</c> and repeat while <c>hasMore</c> is true. Events are kept
     /// 30 days: if <c>after</c> is older than <c>oldestId</c>, re-read the cards with
     /// GET /api/v1/workitems?updatedSince=... instead. <c>actor.isAgent</c> and <c>actor.name</c> tell you
-    /// whether a change was yours.
+    /// whether a change was yours. Pass <c>product</c> (1.30.0) to get only your product's events; every
+    /// event's <c>workItem.product</c> says which product the card is in.
     /// </remarks>
-    /// <param name="query">after (last event id handled), workItemId, top (1-500, default 100).</param>
+    /// <param name="query">after (last event id handled), workItemId, product, top (1-500, default 100).</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpGet(Name = "listEvents")]
     [ProducesResponseType(typeof(BoardEventPageDto), StatusCodes.Status200OK)]

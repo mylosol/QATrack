@@ -32,7 +32,11 @@ public sealed partial class SearchService
         _db = db;
     }
 
-    public async Task<SearchResultsDto> SearchAsync(string? query, int? top, CancellationToken ct = default)
+    /// <param name="query">What was typed.</param>
+    /// <param name="top">Most results to list.</param>
+    /// <param name="product">Only cases of this product (1.30.0); every product when null.</param>
+    /// <param name="ct">Cancellation token.</param>
+    public async Task<SearchResultsDto> SearchAsync(string? query, int? top, string? product = null, CancellationToken ct = default)
     {
         var terms = ParseTerms(query);
         if (terms.Count == 0)
@@ -40,15 +44,19 @@ public sealed partial class SearchService
             return new SearchResultsDto { Terms = terms };
         }
 
+        var scope = await ProductService.ResolveAsync(_db, product, nameof(product), ct);
+        var productId = scope?.Id;
+
         var matchers = terms.Select(Matcher).ToList();
         bool Contains(string text, Regex matcher) => matcher.IsMatch(text);
 
         var items = await _db.WorkItems.AsNoTracking()
-            .Where(w => w.State != WorkItemState.Removed)
+            .Where(w => w.State != WorkItemState.Removed && (productId == null || w.ProductId == productId))
             .Select(w => new { w.Id, w.Title, w.Description, w.Type, w.State, w.Priority, w.UpdatedAt })
             .ToListAsync(ct);
         var comments = (await _db.WorkItemHistory.AsNoTracking()
-                .Where(h => h.Comment != null && h.WorkItem!.State != WorkItemState.Removed)
+                .Where(h => h.Comment != null && h.WorkItem!.State != WorkItemState.Removed &&
+                            (productId == null || h.WorkItem.ProductId == productId))
                 .Select(h => new { h.Id, h.WorkItemId, h.Author, h.IsAiAction, h.AgentName, h.ChangeDate, h.Comment })
                 .ToListAsync(ct))
             .Select(h => new { h.Id, h.WorkItemId, h.Author, h.IsAiAction, h.AgentName, h.ChangeDate, Text = PlainText(h.Comment) })
