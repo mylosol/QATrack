@@ -19,6 +19,13 @@ public class WorkProgram
     public int SortOrder { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>
+    /// The product this program is part of (1.30.0): ProveOut and CallOut are
+    /// ProveOut/CallOut, ReadOut is ReadOut. A card filed under a program (an
+    /// in-app report) lands in that program's product.
+    /// </summary>
+    public int ProductId { get; set; } = ProductDefaults.DefaultProductId;
 }
 
 /// <summary>A free-form label; many per work item, shared across items.</summary>

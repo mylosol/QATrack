@@ -29,9 +29,10 @@ public sealed class WorkItemsController : ControllerBase
     /// one to do next. Pass <c>sort=id</c> for the old order, oldest first. All filters are optional and combine with AND.
     /// Use <c>updatedSince</c> (the newest <c>updatedAt</c> you have seen) to fetch only items changed since
     /// your last check, and compare each item's <c>lastHumanCommentAt</c> with the last human comment you read.
-    /// Use <c>assignedTo=unassigned</c> to find items with no assignee.
+    /// Use <c>assignedTo=unassigned</c> to find items with no assignee. The board is split into products (1.30.0):
+    /// pass <c>product</c> (e.g. <c>product=ReadOut</c>) to list only your product's items; ranks are counted per product.
     /// </remarks>
-    /// <param name="query">Optional filters: type, state, aiModified, assignedTo, program, tag, withoutTag, updatedSince, top; and sort (rank or id).</param>
+    /// <param name="query">Optional filters: product, type, state, aiModified, assignedTo, program, tag, withoutTag, updatedSince, top; and sort (rank or id).</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpGet(Name = "listWorkItems")]
     [ProducesResponseType(typeof(IReadOnlyList<WorkItemDto>), StatusCodes.Status200OK)]
@@ -49,6 +50,7 @@ public sealed class WorkItemsController : ControllerBase
         => Ok(await _service.GetAsync(id, ct));
 
     /// <summary>Create a bug, feature request or other work item.</summary>
+    /// <remarks>Send <c>product</c> (1.30.0) so it lands on your product's board; without it, it goes to ProveOut/CallOut.</remarks>
     /// <param name="request">Title and type are required; everything else has defaults.</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpPost(Name = "createWorkItem")]

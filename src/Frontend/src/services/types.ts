@@ -93,6 +93,8 @@ export interface WorkItem {
   assignedTo: string | null;
   areaPath: string;
   iterationPath: string;
+  /** The product the card belongs to (1.30.0), e.g. "ReadOut". Always sent by the server. */
+  product?: string;
   /** Program name (1.4.0), or null. */
   program: string | null;
   /** Version of the program a bug was found in (1.7.0), or null. */
@@ -168,9 +170,31 @@ export interface BoardMetadata {
   assignees: string[];
   programs: string[];
   tags: string[];
-  /** Whole-board counts for the Discussion filter (1.9.0). */
+  /** Counts for the Discussion filter (1.9.0): the shown product's (1.30.0). */
   awaitingAgentCount?: number;
   unreadReplyCount?: number;
+  /** Every product with its own counts, in the switcher's order (1.30.0). */
+  products?: ProductSummary[];
+  /** The product the board was filtered to, or null for all (1.30.0). */
+  product?: string | null;
+}
+
+/** A product the board is split into (1.30.0): GET api/ui/products. */
+export interface Product {
+  id: number;
+  name: string;
+  sortOrder: number;
+  /** Its programs; their names also work as the product. */
+  programs: string[];
+}
+
+/** A product with its counts on the board (1.30.0). */
+export interface ProductSummary {
+  id: number;
+  name: string;
+  itemCount: number;
+  awaitingAgentCount: number;
+  unreadReplyCount: number;
 }
 
 export interface Board {
@@ -183,6 +207,8 @@ export interface Board {
 
 /** Quick-filter toolbar state (spec 5.1). Empty/undefined means "no filter". */
 export interface BoardFilter {
+  /** The product whose board is shown (1.30.0). */
+  product?: string;
   type?: WorkItemType | '';
   state?: WorkItemState | '';
   aiModified?: boolean;
@@ -205,6 +231,8 @@ export interface CreateWorkItemRequest {
   assignedTo?: string | null;
   areaPath?: string;
   iterationPath?: string;
+  /** The product it is for (1.30.0); the server defaults to ProveOut/CallOut. */
+  product?: string;
   program?: string | null;
   programVersion?: string;
   fixedInVersion?: string;
@@ -222,6 +250,8 @@ export type UpdateWorkItemRequest = Partial<{
   assignedTo: string;
   areaPath: string;
   iterationPath: string;
+  /** Moves the card to another product (1.30.0). */
+  product: string;
   /** '' removes the program. */
   program: string;
   /** '' clears it. */

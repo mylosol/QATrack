@@ -22,6 +22,7 @@ public static class WorkItemMapper
         AssignedTo = item.AssignedTo,
         AreaPath = item.AreaPath,
         IterationPath = item.IterationPath,
+        Product = item.Product?.Name ?? string.Empty,
         Program = item.Program?.Name,
         ProgramVersion = item.ProgramVersion,
         FixedInVersion = item.FixedInVersion,

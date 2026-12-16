@@ -58,6 +58,12 @@ public sealed class BoardEventWorkItemDto
     public string Title { get; init; } = string.Empty;
 
     public WorkItemState State { get; init; }
+
+    /// <summary>
+    /// The card's product (1.30.0): "ProveOut/CallOut" or "ReadOut". Ignore events for other products than yours.
+    /// A card moved to another product arrives as workitem.updated with "Product" in fields, under its new product.
+    /// </summary>
+    public string? Product { get; init; }
 }
 
 /// <summary>Who made a change.</summary>
@@ -101,6 +107,10 @@ public sealed class BoardEventQuery
     /// <summary>Only events about this card.</summary>
     [Range(1, int.MaxValue)]
     public int? WorkItemId { get; set; }
+
+    /// <summary>Only events about cards of this product (1.30.0): "ProveOut/CallOut" or "ReadOut", case-insensitive.</summary>
+    [MaxLength(ProductDefaults.NameMaxLength)]
+    public string? Product { get; set; }
 
     /// <summary>Most events to return (1-500, default 100).</summary>
     [Range(1, 500)]

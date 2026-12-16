@@ -18,6 +18,9 @@
  *          alert #fecaca / #7f1d1d text ....... 6.9:1
  *          header #030712 / #f3f4f6 text ...... 18.3:1
  *          line #9ca3af vs #1f2937 ............ 5.8:1
+ *   Product colours (1.30.0), one per product board in the switcher's order,
+ *   checked by contrast.test.ts as tab text on the surface and as a filled
+ *   tab / chip with their -fg text.
  */
 :root {
   --color-page: 243 244 246;
@@ -51,6 +54,12 @@
   --hl-comment: 187 247 208;       /* green-200 #bbf7d0, #111827 text 15.6:1 */
   --hl-comment-fg: 17 24 39;
 
+  /* Products (1.30.0): ProveOut/CallOut teal, ReadOut amber. */
+  --product-0: 15 118 110;         /* teal-700 #0f766e */
+  --product-0-fg: 255 255 255;
+  --product-1: 180 83 9;           /* amber-700 #b45309 */
+  --product-1-fg: 255 255 255;
+
   color-scheme: light;
 }
 
@@ -83,6 +92,11 @@
   --hl-description-fg: 255 255 255;
   --hl-comment: 21 128 61;         /* green-700 #15803d, white text 5.0:1 */
   --hl-comment-fg: 255 255 255;
+
+  --product-0: 94 234 212;         /* teal-300 #5eead4 */
+  --product-0-fg: 4 47 46;         /* teal-950 #042f2e */
+  --product-1: 252 211 77;         /* amber-300 #fcd34d */
+  --product-1-fg: 69 26 3;         /* amber-950 #451a03 */
 
   color-scheme: dark;
 }

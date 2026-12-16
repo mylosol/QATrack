@@ -22,8 +22,9 @@ public sealed class BoardController : ControllerBase
     /// <c>itemCount</c> and <c>isOverWipLimit</c> always reflect the whole board; the optional
     /// filters only narrow the <c>items</c> listed per column. Removed items are excluded.
     /// Each column lists its items in work order, as on the board: top (<c>rank</c> 1) = do first.
+    /// Pass <c>product</c> (1.30.0) to see only your product's board: then the counts are that product's too.
     /// </remarks>
-    /// <param name="filter">Optional filters: type, state, aiModified, assignedTo, program, tag, updatedSince.</param>
+    /// <param name="filter">Optional filters: product, type, state, aiModified, assignedTo, program, tag, withoutTag, updatedSince.</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpGet(Name = "getBoard")]
     [ProducesResponseType(typeof(BoardDto), StatusCodes.Status200OK)]

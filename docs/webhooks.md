@@ -48,14 +48,17 @@ Body (the same shape as one item of `GET /api/v1/events`):
   "id": 1234,
   "type": "workitem.moved",
   "occurredAt": "2026-12-02T19:15:04.5123456Z",
-  "workItem": { "id": 83, "title": "Export button does nothing", "state": "Resolved" },
+  "workItem": { "id": 83, "title": "Export button does nothing", "state": "Resolved", "product": "ProveOut/CallOut" },
   "actor": { "name": "Robert", "isAgent": false, "via": "board" },
   "from": "Active",
   "to": "Resolved"
 }
 ```
 
-- `workItem` is the card right after the change (`null` for a test).
+- `workItem` is the card right after the change (`null` for a test). Since 1.30.0 it includes
+  `product`, the product the card belongs to (`ProveOut/CallOut` or `ReadOut`; see
+  `GET /api/v1/products`). **Ignore events for a product you don't work on.** A card moved to
+  another product gives `workitem.updated` with `"fields": ["Product"]` and the new product.
 - `actor.isAgent` is `true` when the change came through the agent API key; `actor.name` is then the
   agent's `X-Agent-Identity`. **To skip your own changes**, ignore events where `isAgent` is true and
   `name` is your identity. `via` is `board` (a person), `agent-api` or `in-app-report` (a program
@@ -154,7 +157,9 @@ X-Agent-Identity: <your identity>
 ```
 
 - Pass the last id you handled as `after`; repeat with the last id of each page while `hasMore` is true.
-- `workItemId=83` lists only one card's events. `top` is 1-500 (default 100).
+- `workItemId=83` lists only one card's events. `product=ReadOut` lists only that product's
+  (1.30.0; a product's program name works too, and an unknown product is a 400 naming the valid
+  ones). `top` is 1-500 (default 100).
 - On start-up (or when the Mac wakes), catch up first, then rely on the webhook.
 - No id stored yet? Start from `latestId` to get only what happens next.
 - If your `after` is below `oldestId - 1`, events you missed have expired: re-read the cards with

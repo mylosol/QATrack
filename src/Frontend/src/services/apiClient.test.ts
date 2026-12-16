@@ -25,6 +25,11 @@ describe('buildQuery', () => {
     expect(buildQuery({ program: 'ProveOut', tag: 'ui & api' })).toBe('?program=ProveOut&tag=ui+%26+api');
   });
 
+  it('serializes the product first (1.30.0)', () => {
+    expect(buildQuery({ product: 'ProveOut/CallOut', type: 'Bug' })).toBe('?product=ProveOut%2FCallOut&type=Bug');
+    expect(buildQuery({ product: '' })).toBe('');
+  });
+
   it('serializes the without-tag filter (1.28.0)', () => {
     expect(buildQuery({ tag: 'ui', withoutTag: 'later on' })).toBe('?tag=ui&withoutTag=later+on');
   });
@@ -67,6 +72,24 @@ describe('ApiClient', () => {
     // The browser must set the multipart boundary itself.
     expect(headers['Content-Type']).toBeUndefined();
     expect(info.url).toBe('api/ui/attachments/1');
+  });
+
+  it('lists the products, and searches within one (1.30.0)', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(jsonResponse([{ id: 2, name: 'ReadOut', sortOrder: 1, programs: ['ReadOut'] }]))
+      .mockImplementation(async () => jsonResponse({ query: 'x', terms: ['x'], results: [] }));
+    const api = new ApiClient({ fetchImpl });
+
+    const products = await api.getProducts();
+    await api.search('meter read', 'ProveOut/CallOut');
+    await api.search('meter read');
+
+    expect(products[0]!.name).toBe('ReadOut');
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      'api/ui/products',
+      'api/ui/search?q=meter%20read&product=ProveOut%2FCallOut',
+      'api/ui/search?q=meter%20read',
+    ]);
   });
 
   it('marks a card read with a bodiless POST that is not an edit', async () => {

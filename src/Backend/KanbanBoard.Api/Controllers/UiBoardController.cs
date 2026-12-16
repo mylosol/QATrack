@@ -24,9 +24,11 @@ public sealed class UiBoardController : ControllerBase
     private readonly AttachmentService _attachments;
     private readonly FileService _files;
     private readonly SearchService _search;
+    private readonly ProductService _products;
 
-    public UiBoardController(WorkItemService items, BoardService board, ProgramService programs, AttachmentService attachments, FileService files, SearchService search)
+    public UiBoardController(WorkItemService items, BoardService board, ProgramService programs, AttachmentService attachments, FileService files, SearchService search, ProductService products)
     {
+        _products = products;
         _items = items;
         _board = board;
         _programs = programs;
@@ -35,10 +37,15 @@ public sealed class UiBoardController : ControllerBase
         _search = search;
     }
 
-    /// <summary>Search titles, descriptions and comments (1.26.0): every word must appear in the case.</summary>
+    /// <summary>Search titles, descriptions and comments (1.26.0): every word must appear in the case. Within one product with <c>product</c> (1.30.0).</summary>
     [HttpGet("search")]
-    public async Task<ActionResult<SearchResultsDto>> Search([FromQuery] string? q, [FromQuery] int? top, CancellationToken ct)
-        => Ok(await _search.SearchAsync(q, top, ct));
+    public async Task<ActionResult<SearchResultsDto>> Search([FromQuery] string? q, [FromQuery] int? top, [FromQuery] string? product, CancellationToken ct)
+        => Ok(await _search.SearchAsync(q, top, product, ct));
+
+    /// <summary>The product switcher's products (1.30.0).</summary>
+    [HttpGet("products")]
+    public async Task<ActionResult<IReadOnlyList<ProductDto>>> ListProducts(CancellationToken ct)
+        => Ok(await _products.ListAsync(ct));
 
     /// <summary>Program dropdown options.</summary>
     [HttpGet("programs")]

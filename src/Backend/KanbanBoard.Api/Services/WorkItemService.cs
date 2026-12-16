@@ -38,7 +38,9 @@ public sealed class WorkItemService
     /// </summary>
     public async Task<IReadOnlyList<WorkItemDto>> ListAsync(WorkItemQuery query, CancellationToken ct = default)
     {
-        var filtered = ApplyFilters(_db.WorkItems.AsNoTracking(), query)
+        var product = await ProductService.ResolveAsync(_db, query.Product, nameof(query.Product), ct);
+        var filtered = ApplyFilters(_db.WorkItems.AsNoTracking(), query, product)
+            .Include(w => w.Product)
             .Include(w => w.Program)
             .Include(w => w.Tags)
             .AsSplitQuery();
@@ -65,16 +67,16 @@ public sealed class WorkItemService
 
     /// <summary>
     /// Every card's 1-based position in its column's work order (1.22.0), keyed by id.
-    /// Removed items have none.
+    /// Counted per product (1.30.0): each product's board has its own order. Removed items have none.
     /// </summary>
     internal static async Task<Dictionary<int, int>> ColumnPositionsAsync(KanbanDbContext db, CancellationToken ct)
     {
         var rows = await db.WorkItems.AsNoTracking()
             .Where(w => w.State != WorkItemState.Removed)
-            .Select(w => new { w.Id, w.State, w.Priority, w.Rank })
+            .Select(w => new { w.Id, w.ProductId, w.State, w.Priority, w.Rank })
             .ToListAsync(ct);
         var positions = new Dictionary<int, int>(rows.Count);
-        foreach (var column in rows.GroupBy(r => r.State))
+        foreach (var column in rows.GroupBy(r => (r.ProductId, r.State)))
         {
             var position = 0;
             foreach (var row in column.OrderBy(r => r.Priority).ThenBy(r => r.Rank).ThenBy(r => r.Id))
@@ -99,6 +101,7 @@ public sealed class WorkItemService
         var item = await _db.WorkItems.AsNoTracking()
                        .Include(w => w.History)
                        .Include(w => w.Files)
+                       .Include(w => w.Product)
                        .Include(w => w.Program)
                        .Include(w => w.Tags)
                        .AsSplitQuery()
@@ -147,7 +150,15 @@ public sealed class WorkItemService
             Rank = (await _db.WorkItems.MaxAsync(w => (double?)w.Rank, ct) ?? 0) + 1,
         };
 
-        item.Program = await ResolveProgramAsync(request.Program, ct);
+        // 1.30.0: the product asked for, else the program's product (in-app reports name their program),
+        // else ProveOut/CallOut.
+        var program = await ResolveProgramAsync(request.Program, ct);
+        var product = await ProductService.ResolveAsync(_db, request.Product, nameof(request.Product), ct)
+                      ?? (program is null ? null : await _db.Products.FirstOrDefaultAsync(p => p.Id == program.ProductId, ct))
+                      ?? await ProductService.DefaultAsync(_db, ct);
+        await EnsureProgramInProductAsync(program, product, ct);
+        item.Product = product;
+        item.Program = program;
         if (request.Tags is not null)
         {
             item.Tags.AddRange(await ResolveTagsAsync(NormalizeTags(request.Tags), ct));
@@ -171,6 +182,7 @@ public sealed class WorkItemService
         var item = await _db.WorkItems
                        .Include(w => w.History)
                        .Include(w => w.Files)
+                       .Include(w => w.Product)
                        .Include(w => w.Program)
                        .Include(w => w.Tags)
                        .AsSplitQuery()
@@ -253,12 +265,38 @@ public sealed class WorkItemService
             item.TestedInVersion = TextSanitizer.SingleLine(request.TestedInVersion, WorkItemDefaults.ProgramVersionMaxLength);
         }
 
+        if (request.Product is not null)
+        {
+            var product = await ProductService.ResolveAsync(_db, request.Product, nameof(request.Product), ct)
+                          ?? throw new WorkItemValidationException(nameof(request.Product),
+                              "Product cannot be blank. Send the product to move the item to, e.g. ReadOut.");
+            if (product.Id != item.ProductId)
+            {
+                item.Product = product;
+                item.ProductId = product.Id;
+                // A program of the old product no longer applies.
+                if (request.Program is null && item.Program is not null && item.Program.ProductId != product.Id)
+                {
+                    item.Program = null;
+                    item.ProgramId = null;
+                }
+
+                // It arrives at the bottom of its priority in the new product's column.
+                item.Rank = (await _db.WorkItems.MaxAsync(w => (double?)w.Rank, ct) ?? 0) + 1;
+            }
+        }
+
         if (request.Program is not null)
         {
             // Empty string removes the program.
             var program = await ResolveProgramAsync(request.Program, ct);
             item.Program = program;
             item.ProgramId = program?.Id;
+        }
+
+        if (request.Program is not null || request.Product is not null)
+        {
+            await EnsureProgramInProductAsync(item.Program, item.Product ?? await _db.Products.FirstAsync(p => p.Id == item.ProductId, ct), ct);
         }
 
         if (request.Tags is not null)
@@ -294,6 +332,7 @@ public sealed class WorkItemService
     public async Task<WorkItemDto> PositionAsync(int id, PositionWorkItemRequest request, CancellationToken ct = default)
     {
         var item = await _db.WorkItems
+                       .Include(w => w.Product)
                        .Include(w => w.Program)
                        .Include(w => w.Tags)
                        .AsSplitQuery()
@@ -346,7 +385,8 @@ public sealed class WorkItemService
             }
 
             var neighbour = await _db.WorkItems.AsNoTracking().FirstOrDefaultAsync(w => w.Id == neighbourId, ct);
-            if (neighbour is null || neighbour.Id == id || neighbour.State != state)
+            // 1.30.0: cards are placed among their own product's cards.
+            if (neighbour is null || neighbour.Id == id || neighbour.State != state || neighbour.ProductId != item.ProductId)
             {
                 throw new WorkItemValidationException(field, $"Work item {neighbourId} is not another card in {state}. Refresh the board and try again.");
             }
@@ -367,7 +407,7 @@ public sealed class WorkItemService
     private async Task<double> RankAtAsync(WorkItem item, WorkItemState state, int priority, WorkItem? after, WorkItem? below, CancellationToken ct)
     {
         var group = await _db.WorkItems
-            .Where(w => w.State == state && w.Priority == priority && w.Id != item.Id)
+            .Where(w => w.ProductId == item.ProductId && w.State == state && w.Priority == priority && w.Id != item.Id)
             .OrderBy(w => w.Rank).ThenBy(w => w.Id)
             .ToListAsync(ct);
         var afterIndex = after is not null && after.Priority == priority ? group.FindIndex(w => w.Id == after.Id) : -1;
@@ -413,7 +453,7 @@ public sealed class WorkItemService
         var text = TextSanitizer.MultiLine(request.Text, WorkItemDefaults.CommentMaxLength)
                    ?? throw new WorkItemValidationException(nameof(request.Text), "Comment text is required.");
 
-        var item = await _db.WorkItems.FirstOrDefaultAsync(w => w.Id == id, ct)
+        var item = await _db.WorkItems.Include(w => w.Product).FirstOrDefaultAsync(w => w.Id == id, ct)
                    ?? throw new WorkItemNotFoundException(id);
 
         var entry = StampAndRecord(item, new Dictionary<string, FieldChange>(), text, _clock.GetUtcNow().UtcDateTime);
@@ -435,7 +475,7 @@ public sealed class WorkItemService
         var text = TextSanitizer.MultiLine(request.Text, WorkItemDefaults.CommentMaxLength)
                    ?? throw new WorkItemValidationException(nameof(request.Text), "Comment text is required.");
 
-        var item = await _db.WorkItems.FirstOrDefaultAsync(w => w.Id == id, ct)
+        var item = await _db.WorkItems.Include(w => w.Product).FirstOrDefaultAsync(w => w.Id == id, ct)
                    ?? throw new WorkItemNotFoundException(id);
         var entry = await _db.WorkItemHistory.FirstOrDefaultAsync(h => h.Id == commentId && h.WorkItemId == id, ct);
         if (entry?.Comment is null)
@@ -485,7 +525,7 @@ public sealed class WorkItemService
     /// <exception cref="WorkItemForbiddenException">An AI comment, or someone else's.</exception>
     public async Task DeleteCommentAsync(int id, int commentId, CancellationToken ct = default)
     {
-        var item = await _db.WorkItems.FirstOrDefaultAsync(w => w.Id == id, ct)
+        var item = await _db.WorkItems.Include(w => w.Product).FirstOrDefaultAsync(w => w.Id == id, ct)
                    ?? throw new WorkItemNotFoundException(id);
         var entry = await _db.WorkItemHistory.Include(h => h.Revisions)
             .FirstOrDefaultAsync(h => h.Id == commentId && h.WorkItemId == id, ct);
@@ -562,12 +602,24 @@ public sealed class WorkItemService
     }
 
     /// <summary>Counts items on the board (Removed excluded) matching the filters.</summary>
-    public Task<int> CountOnBoardAsync(WorkItemQuery query, CancellationToken ct = default) =>
-        ApplyFilters(_db.WorkItems.AsNoTracking(), query).CountAsync(w => w.State != WorkItemState.Removed, ct);
-
-    /// <summary>Applies the shared list/board filters to a query.</summary>
-    internal static IQueryable<WorkItem> ApplyFilters(IQueryable<WorkItem> source, WorkItemQuery query)
+    public async Task<int> CountOnBoardAsync(WorkItemQuery query, CancellationToken ct = default)
     {
+        var product = await ProductService.ResolveAsync(_db, query.Product, nameof(query.Product), ct);
+        return await ApplyFilters(_db.WorkItems.AsNoTracking(), query, product).CountAsync(w => w.State != WorkItemState.Removed, ct);
+    }
+
+    /// <summary>
+    /// Applies the shared list/board filters to a query. <paramref name="product"/> is
+    /// <see cref="WorkItemQuery.Product"/> already resolved (<see cref="ProductService.ResolveAsync"/>), or null for all products.
+    /// </summary>
+    internal static IQueryable<WorkItem> ApplyFilters(IQueryable<WorkItem> source, WorkItemQuery query, Product? product)
+    {
+        if (product is not null)
+        {
+            var productId = product.Id;
+            source = source.Where(w => w.ProductId == productId);
+        }
+
         if (query.Type is not null)
         {
             source = source.Where(w => w.Type == query.Type);
@@ -693,6 +745,20 @@ public sealed class WorkItemService
         var known = await _db.Programs.OrderBy(p => p.SortOrder).Select(p => p.Name).ToListAsync(ct);
         throw new WorkItemValidationException(nameof(WorkItem.Program),
             $"Unknown program '{clean}'. Use one of: {string.Join(", ", known)} - or add it first with POST /api/v1/programs.");
+    }
+
+    /// <summary>A card's program must be part of the card's product (1.30.0).</summary>
+    /// <exception cref="WorkItemValidationException">It is part of another product.</exception>
+    private async Task EnsureProgramInProductAsync(WorkProgram? program, Product product, CancellationToken ct)
+    {
+        if (program is null || program.ProductId == product.Id)
+        {
+            return;
+        }
+
+        var owner = await _db.Products.AsNoTracking().Where(p => p.Id == program.ProductId).Select(p => p.Name).FirstOrDefaultAsync(ct);
+        throw new WorkItemValidationException(nameof(WorkItem.Program),
+            $"Program '{program.Name}' is part of {owner ?? "another product"}, not {product.Name}. Leave 'program' out, or use the product it belongs to.");
     }
 
     /// <summary>Maps cleaned tag names to Tag entities, creating the ones that do not exist yet.</summary>
@@ -826,6 +892,8 @@ public sealed class WorkItemService
             OccurredAt = now,
             Title = item.Title,
             State = item.State,
+            // Loaded with the card on every path that records events; Find covers any other.
+            Product = item.Product?.Name ?? _db.Products.Find(item.ProductId)?.Name,
             Actor = _actor.DisplayName,
             IsAiAction = _actor.IsAi,
             Via = _actor.Via,

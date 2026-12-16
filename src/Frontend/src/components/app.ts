@@ -4,7 +4,7 @@
  */
 import { ApiClient, ApiError } from '../services/apiClient';
 import { ReadState } from '../services/readState';
-import { type Board, type BoardFilter, PRIORITY_LABELS, type WorkItem, type WorkItemState } from '../services/types';
+import { type Board, type BoardFilter, PRIORITY_LABELS, type Product, type WorkItem, type WorkItemState } from '../services/types';
 import { Announcer } from './announcer';
 import { BackToTop } from './backToTop';
 import { BoardView, type Placement } from './board';
@@ -13,6 +13,7 @@ import { SearchBox } from './searchBox';
 import { setHighlights } from './searchHighlight';
 import { byId, h } from './dom';
 import { FilterToolbar } from './filterToolbar';
+import { findProduct, loadProduct, productFromUrl, ProductSwitcher, saveProduct, urlWithProduct } from './productSwitcher';
 import { ThemeSwitcher } from './themeSwitcher';
 import { WorkItemDialog } from './workItemDialog';
 
@@ -63,6 +64,8 @@ export class App {
   readonly caseLookup: CaseLookup;
   /** Per-browser read tracking for comments (1.10.0). */
   readonly readState = new ReadState();
+  /** Which product's board is shown (1.30.0). */
+  readonly productSwitcher: ProductSwitcher;
 
   private board: Board | null = null;
   /** The last loaded board as received, to skip re-rendering when nothing changed. */
@@ -75,6 +78,9 @@ export class App {
   private searchTerms: string[] = [];
   private searchHits: ReadonlySet<number> = new Set();
   private filter: BoardFilter = {};
+  /** The products (1.30.0), and the one whose board is shown (null until they are known). */
+  private products: Product[] = [];
+  private product: string | null = null;
   private requestSeq = 0;
   private readonly notice: HTMLElement;
   private readonly boardRoot: HTMLElement;
@@ -89,9 +95,14 @@ export class App {
     this.notice = byId('notice', doc);
     this.announcer = new Announcer(byId('live-polite', doc), byId('live-assertive', doc));
 
+    this.productSwitcher = new ProductSwitcher(byId('product-switcher', doc), {
+      onSelect: (name) => void this.switchProduct(name),
+    });
+
     this.toolbar = new FilterToolbar(byId('toolbar', doc), {
       onFilterChange: (filter) => {
-        this.filter = filter;
+        // The toolbar's filters apply within the product shown.
+        this.filter = { ...filter, product: this.product ?? undefined };
         void this.refresh({ announceSummary: true });
       },
       onNewItem: () => this.dialog.openNew(),
@@ -118,7 +129,8 @@ export class App {
     });
 
     this.searchBox = new SearchBox(byId('search', doc), {
-      search: (query) => this.api.search(query),
+      // Within the product shown (1.30.0).
+      search: (query) => this.api.search(query, this.product),
       open: (id, historyId) => this.dialog.openExisting(id, { historyId }),
       onChange: (terms, hits) => {
         this.searchTerms = terms;
@@ -140,6 +152,10 @@ export class App {
       readState: this.readState,
       displayName: () => this.toolbar.displayName,
       searchTerms: () => this.searchTerms,
+      // New cards go to the product shown; the dialog can move a card to another (1.30.0).
+      product: () => this.product,
+      products: () => this.products.map((p) => p.name),
+      onOpened: (item) => this.followCard(item),
       // Keep the open card in the address bar, so the link can be copied and shared.
       onOpenChange: (id) => {
         const next = urlWithItem(window.location.href, id);
@@ -152,7 +168,7 @@ export class App {
   start(): void {
     // Read/unread changes (here or in another tab) only need a re-render.
     this.readState.onChange(() => this.renderBoard());
-    void this.refresh().then(() => this.openLinkedItem());
+    void this.loadProducts().then(() => this.refresh()).then(() => this.openLinkedItem());
     // Keep the board current (1.23.0). This also runs while a card is open: only
     // the board behind it is updated, never the open card or what is typed in it.
     window.setInterval(() => void this.refreshInBackground(), AUTO_REFRESH_MS);
@@ -169,6 +185,63 @@ export class App {
   refreshInBackground(): Promise<Board | null> {
     if (document.hidden || this.isInteracting() || this.savingMoves > 0 || this.loading > 0) return Promise.resolve(null);
     return this.refresh({ quiet: true, background: true });
+  }
+
+  /**
+   * Picks the board to show first (1.30.0): the product in the link (/?product=readout),
+   * else the one this browser showed last, else the first. Without the list (an
+   * older server, or a failed request) the board shows every card until a board
+   * answer names the products.
+   */
+  async loadProducts(): Promise<void> {
+    try {
+      this.products = await this.api.getProducts();
+    } catch {
+      this.products = [];
+    }
+    const chosen = findProduct(this.products, productFromUrl(window.location.href))
+      ?? findProduct(this.products, loadProduct())
+      ?? this.products[0];
+    this.setProduct(chosen?.name ?? null);
+  }
+
+  /** The product whose board is shown (1.30.0). */
+  get currentProduct(): string | null {
+    return this.product;
+  }
+
+  /** Makes `name` the product shown: filter, switcher, address bar, page title. Does not load the board. */
+  private setProduct(name: string | null): void {
+    this.product = name;
+    this.filter = { ...this.filter, product: name ?? undefined };
+    if (name) saveProduct(name);
+    const next = urlWithProduct(window.location.href, name);
+    if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
+    document.title = name ? `QATrack · ${name}` : 'QATrack Board';
+    const heading = document.getElementById('board-heading');
+    if (heading) heading.textContent = name ? `${name} board` : 'Kanban board';
+    this.productSwitcher.setProducts(this.products, name);
+  }
+
+  /** Shows another product's board (1.30.0). The open card, if any, stays open. */
+  async switchProduct(name: string, options: { message?: string } = {}): Promise<void> {
+    if (name === this.product || !findProduct(this.products, name)) return;
+    this.setProduct(name);
+    this.productSwitcher.clearMessage();
+    // Search words stay; the results are now this product's.
+    if (this.searchBox.terms.length > 0) void this.searchBox.searchNow();
+    await this.refresh();
+    const message = options.message ?? `Showing the ${name} board.`;
+    if (options.message) this.productSwitcher.say(message);
+    this.announcer.announce(message);
+  }
+
+  /** A card opened from another product (a link, or Go to case) brings its board along (1.30.0). */
+  private followCard(item: WorkItem): void {
+    if (!item.product || !this.product || item.product === this.product) return;
+    void this.switchProduct(item.product, {
+      message: `Case ${item.id} is in ${item.product}: showing the ${item.product} board.`,
+    });
   }
 
   /** Opens the card named in the address bar (/?item=31), e.g. from a report receipt link. */
@@ -211,6 +284,7 @@ export class App {
         return board;
       }
       this.board = board;
+      this.syncProducts(board);
       const summary = this.renderBoard();
       // Only once it is on screen: a board that failed to draw is drawn again next time (1.25.2).
       this.boardJson = json;
@@ -258,6 +332,28 @@ export class App {
     const visible = columns.reduce((n, c) => n + c.items.length, 0);
     const total = board.columns.reduce((n, c) => n + c.itemCount, 0);
     return this.toolbar.setSummary(visible, total);
+  }
+
+  /**
+   * Each board answer carries every product's counts (1.30.0): the other tabs show their
+   * unread AI replies. When the product list could not be loaded at the start, it comes from here.
+   */
+  private syncProducts(board: Board): void {
+    const summaries = board.metadata.products;
+    if (!summaries || summaries.length === 0) return;
+    if (this.products.length === 0) {
+      this.products = summaries.map((p, i) => ({ id: p.id, name: p.name, sortOrder: i, programs: [] }));
+      if (!this.product) {
+        const chosen = findProduct(this.products, productFromUrl(window.location.href))
+          ?? findProduct(this.products, loadProduct())
+          ?? this.products[0];
+        if (chosen) {
+          this.setProduct(chosen.name);
+          void this.refresh();
+        }
+      }
+    }
+    this.productSwitcher.setProducts(summaries, this.product);
   }
 
   /** Outlines the cases the search found and highlights its words in card titles (1.26.0). */
@@ -314,6 +410,15 @@ export class App {
   private async onItemChanged(item: WorkItem, action: 'created' | 'updated' | 'commented'): Promise<void> {
     if (action === 'created') this.announcer.announce(`Created work item ${item.id}: ${item.title}.`);
     if (action === 'updated') this.announcer.announce(`Saved work item ${item.id}.`);
+    // Created in, or moved to, another product (1.30.0): it leaves this board, so say where it went.
+    if (action !== 'commented' && item.product && this.product && item.product !== this.product) {
+      const product = item.product;
+      const message = action === 'created'
+        ? `Work item ${item.id} was created on the ${product} board.`
+        : `Work item ${item.id} moved to the ${product} board.`;
+      this.productSwitcher.say(message, { label: `Go to ${product}`, run: () => void this.switchProduct(product) });
+      this.announcer.announce(message);
+    }
     // Search results follow the change too (e.g. a deleted comment no longer matches).
     if (this.searchBox.terms.length > 0) void this.searchBox.searchNow();
     await this.refresh({ quiet: true, focusId: action === 'commented' ? undefined : item.id });

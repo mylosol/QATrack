@@ -44,7 +44,8 @@ public sealed class ApiMetaController : ControllerBase
             SchemaVersion = _contract.SchemaVersion,
             OpenApiUrl = $"{pathBase}{OpenApiDocumentation.SchemaPath}",
             DocsUrl = $"{pathBase}/{OpenApiDocumentation.UiRoutePrefix}",
-            Instructions = OpenApiDocumentation.AgentContractRule + " " + OpenApiDocumentation.AgentWorkOrderRule + " " +
+            Instructions = OpenApiDocumentation.AgentContractRule + " " + OpenApiDocumentation.AgentProductRule + " " +
+                           OpenApiDocumentation.AgentWorkOrderRule + " " +
                            OpenApiDocumentation.AgentDiscussionRule + " " +
                            OpenApiDocumentation.AgentAttachmentRule,
             AwaitingAgentCount = await _items.CountOnBoardAsync(new WorkItemQuery { Discussion = DiscussionStatus.AwaitingAgent }, ct),

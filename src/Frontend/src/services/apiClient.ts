@@ -17,6 +17,7 @@ import type {
   CreateWorkItemRequest,
   ProblemDetails,
   PositionWorkItemRequest,
+  Product,
   UpdateWorkItemRequest,
   WorkItem,
   WorkItemFile,
@@ -71,6 +72,7 @@ export function describeProblem(status: number, problem: ProblemDetails): string
  */
 export function buildQuery(filter: BoardFilter): string {
   const params = new URLSearchParams();
+  if (filter.product) params.set('product', filter.product);
   if (filter.type) params.set('type', filter.type);
   if (filter.state) params.set('state', filter.state);
   if (filter.aiModified) params.set('aiModified', 'true');
@@ -123,9 +125,15 @@ export class ApiClient {
     return this.send<Board>('GET', this.baseUrl + `board${buildQuery(filter)}`, undefined, true, options.timeoutMs);
   }
 
-  /** Searches titles, descriptions and comments (1.26.0). */
-  search(query: string): Promise<SearchResults> {
-    return this.request<SearchResults>('GET', `search?q=${encodeURIComponent(query)}`);
+  /** Searches titles, descriptions and comments (1.26.0), within one product when given (1.30.0). */
+  search(query: string, product?: string | null): Promise<SearchResults> {
+    const scope = product ? `&product=${encodeURIComponent(product)}` : '';
+    return this.request<SearchResults>('GET', `search?q=${encodeURIComponent(query)}${scope}`);
+  }
+
+  /** The products the board is split into, in the switcher's order (1.30.0). */
+  getProducts(): Promise<Product[]> {
+    return this.send<Product[]>('GET', this.baseUrl + 'products', undefined, true);
   }
 
   /** GET one work item with full history. */

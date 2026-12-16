@@ -152,6 +152,10 @@ namespace KanbanBoard.Api.Data.Migrations
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Product")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -212,6 +216,54 @@ namespace KanbanBoard.Api.Data.Migrations
                     b.HasIndex("HistoryId");
 
                     b.ToTable("CommentRevision", (string)null);
+                });
+
+            modelBuilder.Entity("KanbanBoard.Api.Models.Product", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("Product", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CreatedAt = new DateTime(2026, 12, 16, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Name = "ProveOut/CallOut",
+                            NormalizedName = "PROVEOUT/CALLOUT",
+                            SortOrder = 0
+                        },
+                        new
+                        {
+                            Id = 2,
+                            CreatedAt = new DateTime(2026, 12, 16, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Name = "ReadOut",
+                            NormalizedName = "READOUT",
+                            SortOrder = 1
+                        });
                 });
 
             modelBuilder.Entity("KanbanBoard.Api.Models.Swimlane", b =>
@@ -424,6 +476,11 @@ namespace KanbanBoard.Api.Data.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(2);
 
+                    b.Property<int>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.Property<int?>("ProgramId")
                         .HasColumnType("INTEGER");
 
@@ -478,6 +535,8 @@ namespace KanbanBoard.Api.Data.Migrations
                     b.HasIndex("AiModified");
 
                     b.HasIndex("AssignedTo");
+
+                    b.HasIndex("ProductId");
 
                     b.HasIndex("ProgramId");
 
@@ -605,6 +664,11 @@ namespace KanbanBoard.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
@@ -622,6 +686,7 @@ namespace KanbanBoard.Api.Data.Migrations
                             CreatedAt = new DateTime(2026, 9, 29, 0, 0, 0, 0, DateTimeKind.Utc),
                             Name = "ProveOut",
                             NormalizedName = "PROVEOUT",
+                            ProductId = 1,
                             SortOrder = 0
                         },
                         new
@@ -630,6 +695,7 @@ namespace KanbanBoard.Api.Data.Migrations
                             CreatedAt = new DateTime(2026, 9, 29, 0, 0, 0, 0, DateTimeKind.Utc),
                             Name = "CallOut",
                             NormalizedName = "CALLOUT",
+                            ProductId = 1,
                             SortOrder = 1
                         });
                 });
@@ -680,10 +746,18 @@ namespace KanbanBoard.Api.Data.Migrations
 
             modelBuilder.Entity("KanbanBoard.Api.Models.WorkItem", b =>
                 {
+                    b.HasOne("KanbanBoard.Api.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("KanbanBoard.Api.Models.WorkProgram", "Program")
                         .WithMany()
                         .HasForeignKey("ProgramId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Product");
 
                     b.Navigation("Program");
                 });

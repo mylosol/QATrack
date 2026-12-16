@@ -107,7 +107,9 @@ public class DatabaseInitializerTests
         Assert.Equal("Pre-1.4 item", item.Title);
         Assert.Null(item.ProgramId);
         Assert.Empty(item.Tags);
-        Assert.Equal(new[] { "ProveOut", "CallOut" }, await db.Programs.OrderBy(p => p.SortOrder).Select(p => p.Name).ToListAsync());
+        // 1.30.0 adds the ReadOut program; the old item is ProveOut/CallOut.
+        Assert.Equal(new[] { "ProveOut", "CallOut", "ReadOut" }, await db.Programs.OrderBy(p => p.SortOrder).Select(p => p.Name).ToListAsync());
+        Assert.Equal(ProductDefaults.DefaultProductId, item.ProductId);
     }
 
     [Fact]
@@ -199,6 +201,57 @@ public class DatabaseInitializerTests
         var ranks = await db.WorkItems.OrderBy(w => w.Id).Select(w => new { w.Id, w.Rank }).ToListAsync();
         // Rank = Id: within a priority, oldest first, exactly as before.
         Assert.Equal(new[] { (5, 5d), (12, 12d) }, ranks.Select(r => (r.Id, r.Rank)));
+    }
+
+    [Fact]
+    public async Task Upgrade_To1300_PutsEveryCardAndEventInProveOutCallOut_AndAddsTheReadOutProgram()
+    {
+        using var temp = new TempSqliteDatabase();
+        await using (var old = temp.CreateContext())
+        {
+            await old.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>()
+                .MigrateAsync("20261202191002_AddBoardEventsAndWebhooks");
+            await old.Database.ExecuteSqlRawAsync(
+                "INSERT INTO WorkItem (Id, Title, Type, State, Priority, Severity, AreaPath, IterationPath, AiModified, LastModifiedBy, CreatedAt, UpdatedAt, ProgramId) VALUES " +
+                "(40, 'Existing card', 'Bug', 'New', 2, '2 - High', 'x', 'Current', 0, 'Robert', '2026-12-01 10:00:00', '2026-12-01 10:00:00', 2)");
+            await old.Database.ExecuteSqlRawAsync(
+                "INSERT INTO BoardEvent (Type, OccurredAt, WorkItemId, Title, State, Actor, IsAiAction, Via) VALUES " +
+                "('workitem.created', '2026-12-01 10:00:00', 40, 'Existing card', 'New', 'Robert', 0, 'board')");
+            // A program someone added before 1.30.0, with an id the seed data never used.
+            await old.Database.ExecuteSqlRawAsync(
+                "INSERT INTO Program (Id, Name, NormalizedName, SortOrder, CreatedAt) VALUES (9, 'FieldKit', 'FIELDKIT', 2, '2026-10-01 00:00:00')");
+        }
+
+        await temp.InitializeAsync();
+
+        await using var db = temp.CreateContext();
+        var card = await db.WorkItems.Include(w => w.Product).SingleAsync(w => w.Id == 40);
+        Assert.Equal("ProveOut/CallOut", card.Product!.Name);
+        Assert.Equal(2, card.ProgramId);
+        Assert.Equal("ProveOut/CallOut", (await db.BoardEvents.SingleAsync()).Product);
+        Assert.Equal(new[] { "ProveOut/CallOut", "ReadOut" }, await db.Products.OrderBy(p => p.SortOrder).Select(p => p.Name).ToListAsync());
+        var programs = await db.Programs.OrderBy(p => p.SortOrder).Select(p => new { p.Name, p.ProductId }).ToListAsync();
+        Assert.Equal(new[] { ("ProveOut", 1), ("CallOut", 1), ("FieldKit", 1), ("ReadOut", 2) }, programs.Select(p => (p.Name, p.ProductId)));
+    }
+
+    [Fact]
+    public async Task Upgrade_To1300_MovesAnExistingReadOutProgram_InsteadOfAddingASecond()
+    {
+        using var temp = new TempSqliteDatabase();
+        await using (var old = temp.CreateContext())
+        {
+            await old.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>()
+                .MigrateAsync("20261202191002_AddBoardEventsAndWebhooks");
+            await old.Database.ExecuteSqlRawAsync(
+                "INSERT INTO Program (Id, Name, NormalizedName, SortOrder, CreatedAt) VALUES (5, 'Readout', 'READOUT', 2, '2026-10-01 00:00:00')");
+        }
+
+        await temp.InitializeAsync();
+
+        await using var db = temp.CreateContext();
+        var readOut = await db.Programs.SingleAsync(p => p.NormalizedName == "READOUT");
+        Assert.Equal(5, readOut.Id);
+        Assert.Equal(ProductDefaults.ReadOutProductId, readOut.ProductId);
     }
 
     [Fact]

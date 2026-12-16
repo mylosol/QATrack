@@ -58,7 +58,15 @@ public class WorkItem
 
     public DateTime UpdatedAt { get; set; }
 
-    /// <summary>Program this item belongs to (optional).</summary>
+    /// <summary>
+    /// The product this card belongs to (1.30.0): ProveOut/CallOut or ReadOut.
+    /// Always set; cards from before 1.30.0 are ProveOut/CallOut.
+    /// </summary>
+    public int ProductId { get; set; } = ProductDefaults.DefaultProductId;
+
+    public Product? Product { get; set; }
+
+    /// <summary>Program this item belongs to (optional). Each program belongs to a product (1.30.0).</summary>
     public int? ProgramId { get; set; }
 
     public WorkProgram? Program { get; set; }

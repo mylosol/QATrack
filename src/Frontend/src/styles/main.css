@@ -5,6 +5,16 @@
 @tailwind utilities;
 
 @layer base {
+  /* Product colours (1.30.0): an element's data-accent picks its product's colour. */
+  [data-accent='0'] {
+    --product: var(--product-0);
+    --product-fg: var(--product-0-fg);
+  }
+  [data-accent='1'] {
+    --product: var(--product-1);
+    --product-fg: var(--product-1-fg);
+  }
+
   html {
     @apply bg-page text-fg font-sans antialiased;
   }
@@ -80,6 +90,46 @@
   }
   .field {
     @apply rounded border border-line bg-surface px-2 py-1.5 text-sm text-fg;
+  }
+
+  /* ---------- Product boards (1.30.0) ---------- */
+  /* The bar under the header: tabs in each product's colour, and a thick edge in the shown product's. */
+  .product-bar {
+    @apply flex flex-wrap items-end gap-x-3 gap-y-1 bg-surface px-3 pt-2;
+    border-bottom: 4px solid rgb(var(--product));
+  }
+  .product-label {
+    @apply pb-1.5 text-sm font-medium text-muted;
+  }
+  .product-tabs {
+    @apply flex flex-wrap items-end gap-1;
+  }
+  .product-tab {
+    @apply inline-flex items-center gap-2 rounded-t-md px-4 py-1.5 text-sm font-semibold;
+    border: 2px solid rgb(var(--product));
+    border-bottom: none;
+    color: rgb(var(--product));
+    background: rgb(var(--color-surface));
+  }
+  .product-tab:hover:not([aria-pressed='true']) {
+    text-decoration: underline;
+  }
+  .product-tab[aria-pressed='true'] {
+    background: rgb(var(--product));
+    color: rgb(var(--product-fg));
+  }
+  /* Cards on the other board with an AI reply nobody has read. */
+  .product-badge {
+    @apply rounded-full bg-ai px-1.5 text-xs font-bold text-ai-fg;
+  }
+  .product-status {
+    @apply flex flex-wrap items-center gap-2 pb-1.5 text-sm text-fg;
+  }
+  /* The product's name in its colour, e.g. at the top of the card dialog. */
+  .product-chip {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold;
+    background: rgb(var(--product));
+    color: rgb(var(--product-fg));
   }
 
   /* ---------- Board ---------- */

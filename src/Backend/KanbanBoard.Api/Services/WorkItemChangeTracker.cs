@@ -23,7 +23,8 @@ public sealed record WorkItemSnapshot(
     string? ProgramVersion = null,
     string? FixedInVersion = null,
     string? TestResult = null,
-    string? TestedInVersion = null)
+    string? TestedInVersion = null,
+    string? Product = null)
 {
     /// <summary>Captures the tracked fields of <paramref name="item"/>.</summary>
     public static WorkItemSnapshot From(WorkItem item) => new(
@@ -41,7 +42,8 @@ public sealed record WorkItemSnapshot(
         item.ProgramVersion,
         item.FixedInVersion,
         item.TestResult,
-        item.TestedInVersion);
+        item.TestedInVersion,
+        item.Product?.Name);
 
     /// <summary>Canonical audit form of a tag set: sorted, "; "-separated, null when empty.</summary>
     public static string? FormatTags(IEnumerable<string> tags)
@@ -107,6 +109,7 @@ public static class WorkItemChangeTracker
         Track(nameof(WorkItem.AssignedTo), before.AssignedTo, after.AssignedTo);
         Track(nameof(WorkItem.AreaPath), before.AreaPath, after.AreaPath);
         Track(nameof(WorkItem.IterationPath), before.IterationPath, after.IterationPath);
+        Track(nameof(WorkItem.Product), before.Product, after.Product);
         Track(nameof(WorkItem.Program), before.Program, after.Program);
         Track(nameof(WorkItem.ProgramVersion), before.ProgramVersion, after.ProgramVersion);
         Track(nameof(WorkItem.FixedInVersion), before.FixedInVersion, after.FixedInVersion);

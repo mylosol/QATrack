@@ -82,6 +82,12 @@ public sealed class WorkItemDto
 
     public string IterationPath { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The product this item belongs to (1.30.0): "ProveOut/CallOut" or "ReadOut" (GET /api/v1/products).
+    /// The board shows one product at a time. Work only on items of your product.
+    /// </summary>
+    public string Product { get; init; } = string.Empty;
+
     /// <summary>Program the item belongs to (e.g. "ProveOut"), or null. No longer shown on the board (since 1.25.0, there is one code base); kept for older items.</summary>
     public string? Program { get; init; }
 
@@ -195,7 +201,15 @@ public sealed class CreateWorkItemRequest
     [MaxLength(WorkItemDefaults.ShortTextMaxLength)]
     public string? IterationPath { get; set; }
 
-    /// <summary>Program name (case-insensitive), one of GET /api/v1/programs. Optional and not shown on the board (since 1.25.0): you don't need to set it.</summary>
+    /// <summary>
+    /// The product the item is for (1.30.0), case-insensitive: "ProveOut/CallOut" or "ReadOut" (GET /api/v1/products).
+    /// A program name also works ("ProveOut" means ProveOut/CallOut). Always send it: without it the item goes to
+    /// ProveOut/CallOut (or to the product of 'program', when that is set).
+    /// </summary>
+    [MaxLength(ProductDefaults.NameMaxLength)]
+    public string? Product { get; set; }
+
+    /// <summary>Program name (case-insensitive), one of GET /api/v1/programs. Optional and not shown on the board (since 1.25.0): you don't need to set it. It must belong to the item's product.</summary>
     [MaxLength(WorkItemDefaults.ProgramNameMaxLength)]
     public string? Program { get; set; }
 
@@ -260,7 +274,14 @@ public sealed class UpdateWorkItemRequest
     [MaxLength(WorkItemDefaults.ShortTextMaxLength)]
     public string? IterationPath { get; set; }
 
-    /// <summary>Program name (case-insensitive). Empty string removes the program. Not shown on the board (since 1.25.0): you don't need to set it.</summary>
+    /// <summary>
+    /// Move the item to another product (1.30.0): "ProveOut/CallOut" or "ReadOut", case-insensitive. Leave this to
+    /// people unless one asks you to. A program from the old product is removed from the item.
+    /// </summary>
+    [MaxLength(ProductDefaults.NameMaxLength)]
+    public string? Product { get; set; }
+
+    /// <summary>Program name (case-insensitive). Empty string removes the program. Not shown on the board (since 1.25.0): you don't need to set it. It must belong to the item's product.</summary>
     [MaxLength(WorkItemDefaults.ProgramNameMaxLength)]
     public string? Program { get; set; }
 
@@ -375,6 +396,14 @@ public sealed class WorkItemQuery
     [MaxLength(WorkItemDefaults.ShortTextMaxLength)]
     public string? AssignedTo { get; set; }
 
+    /// <summary>
+    /// Only items of this product (1.30.0), case-insensitive: "ProveOut/CallOut" or "ReadOut"; a program name such as
+    /// "ProveOut" means its product. Pass it on every call so you only see your product's items. On GET /api/v1/board
+    /// it also scopes the column counts and the discussion counts.
+    /// </summary>
+    [MaxLength(ProductDefaults.NameMaxLength)]
+    public string? Product { get; set; }
+
     /// <summary>Program name (case-insensitive).</summary>
     [MaxLength(WorkItemDefaults.ProgramNameMaxLength)]
     public string? Program { get; set; }
@@ -423,7 +452,7 @@ public sealed class BoardColumnDto
     /// <summary>WIP limit, or null when unlimited.</summary>
     public int? WipLimit { get; init; }
 
-    /// <summary>Total items in this column, ignoring filters (used for WIP checks).</summary>
+    /// <summary>Total items in this column, ignoring filters except 'product' (used for WIP checks).</summary>
     public int ItemCount { get; init; }
 
     /// <summary>True when <see cref="ItemCount"/> exceeds <see cref="WipLimit"/>.</summary>
@@ -456,10 +485,33 @@ public sealed class BoardMetadataDto
     /// <summary>Every known tag, alphabetically (for suggestions and the tag filter).</summary>
     public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
 
-    /// <summary>Cards on the board awaiting an agent reply (whole board, ignoring filters).</summary>
+    /// <summary>Cards on the board awaiting an agent reply (the product's, or the whole board's without one; other filters ignored).</summary>
     public int AwaitingAgentCount { get; init; }
 
-    /// <summary>Cards with an agent reply no human has read yet (whole board, ignoring filters).</summary>
+    /// <summary>Cards with an agent reply no human has read yet (the product's, or the whole board's without one; other filters ignored).</summary>
+    public int UnreadReplyCount { get; init; }
+
+    /// <summary>Every product (1.30.0), in the switcher's order, with its own counts.</summary>
+    public IReadOnlyList<ProductSummaryDto> Products { get; init; } = Array.Empty<ProductSummaryDto>();
+
+    /// <summary>The product the board was filtered to (1.30.0), or null when it shows every product.</summary>
+    public string? Product { get; init; }
+}
+
+/// <summary>A product with its counts on the board (1.30.0).</summary>
+public sealed class ProductSummaryDto
+{
+    public int Id { get; init; }
+
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>Its cards on the board (Removed excluded).</summary>
+    public int ItemCount { get; init; }
+
+    /// <summary>Its cards awaiting an agent reply.</summary>
+    public int AwaitingAgentCount { get; init; }
+
+    /// <summary>Its cards with an agent reply no human has read yet.</summary>
     public int UnreadReplyCount { get; init; }
 }
 
@@ -478,8 +530,8 @@ public sealed class BoardDto
     public BoardMetadataDto Metadata { get; init; } = new();
 }
 
-/// <summary>A program work items can belong to.</summary>
-public sealed record ProgramDto(int Id, string Name, int SortOrder);
+/// <summary>A program work items can belong to, and the product it is part of (1.30.0).</summary>
+public sealed record ProgramDto(int Id, string Name, int SortOrder, string Product);
 
 /// <summary>Adds a program to the dropdown.</summary>
 public sealed class CreateProgramRequest
@@ -488,7 +540,18 @@ public sealed class CreateProgramRequest
     [Required(AllowEmptyStrings = false)]
     [MaxLength(WorkItemDefaults.ProgramNameMaxLength)]
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The product it is part of (1.30.0); defaults to ProveOut/CallOut. Ignored when the program exists.</summary>
+    [MaxLength(ProductDefaults.NameMaxLength)]
+    public string? Product { get; set; }
 }
+
+/// <summary>A product the board is split into (1.30.0), with the programs that belong to it.</summary>
+/// <param name="Id">Product id.</param>
+/// <param name="Name">"ProveOut/CallOut" or "ReadOut": pass it as 'product'.</param>
+/// <param name="SortOrder">Order on the board's switcher.</param>
+/// <param name="Programs">Its programs; their names also work as 'product'.</param>
+public sealed record ProductDto(int Id, string Name, int SortOrder, IReadOnlyList<string> Programs);
 
 /// <summary>An uploaded image.</summary>
 public sealed class AttachmentDto

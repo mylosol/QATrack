@@ -39,8 +39,19 @@ public static class OpenApiDocumentation
         "and pictures before working it again, and say in your reply what you changed.";
 
     /// <summary>
-    /// What to work on first (1.22.0). Part of the document description and of
-    /// GET /api/v1/meta.
+    /// Which cards are the agent's (1.30.0): its own product's. Part of the
+    /// document description and of GET /api/v1/meta.
+    /// </summary>
+    public const string AgentProductRule =
+        "The board is split into products (GET /api/v1/products): ProveOut/CallOut and ReadOut. Every work item " +
+        "has 'product', and people see one product's board at a time. Work only on your own product's items: add " +
+        "product=<name> to GET /api/v1/workitems, /api/v1/board and /api/v1/events (e.g. " +
+        "GET /api/v1/workitems?product=ReadOut&state=New), send 'product' when you create a work item (without it, " +
+        "it goes to ProveOut/CallOut), and ignore webhook events whose workItem.product is not yours. Don't move an " +
+        "item to another product unless a person asks you to.";
+
+    /// <summary>
+    /// How agents pick their next card (1.22.0). Part of the document description and of GET /api/v1/meta.
     /// </summary>
     public const string AgentWorkOrderRule =
         "People put each column in the order they want it worked by dragging cards on the board. Every work item " +
@@ -101,6 +112,7 @@ public static class OpenApiDocumentation
                     "header naming the agent (e.g. `Claude-Code-Agent-v1`). All mutations are recorded in the " +
                     "work item's audit history as AI actions and flag the card as AI-modified.\n\n" +
                     "**Staying current:** " + AgentContractRule + "\n\n" +
+                    "**Which product:** " + AgentProductRule + "\n\n" +
                     "**What to work on first:** " + AgentWorkOrderRule + "\n\n" +
                     "**Answering humans:** " + AgentDiscussionRule + "\n\n" +
                     "**Screenshots and files:** " + AgentAttachmentRule,
